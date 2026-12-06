@@ -94,28 +94,54 @@ class Viewer3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = this._skyTexture();
+    this.scene.fog = new THREE.FogExp2(0xdce7ee, 0.0018);
 
     this.camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 1000);
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setSize(w, h);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.outputEncoding = THREE.sRGBEncoding;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
+    const environmentSource = this._environmentTexture();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromEquirectangular(environmentSource).texture;
+    environmentSource.dispose();
+    pmrem.dispose();
+
     /* 灯光 */
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const dir = new THREE.DirectionalLight(0xffffff, 0.75);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.42));
+    const hemisphere = new THREE.HemisphereLight(0xcfe6ff, 0x8d806d, 0.62);
+    this.scene.add(hemisphere);
+    const dir = new THREE.DirectionalLight(0xfff3df, 1.35);
     dir.position.set(40, 80, 50);
+    dir.castShadow = true;
+    dir.shadow.mapSize.set(2048, 2048);
+    const shadowX = modelType === 'turbine' ? 45 : 15;
+    dir.shadow.camera.left = -shadowX;
+    dir.shadow.camera.right = shadowX;
+    dir.shadow.camera.top = modelType === 'turbine' ? 95 : 10;
+    dir.shadow.camera.bottom = modelType === 'turbine' ? -12 : -4;
+    dir.shadow.camera.near = 1;
+    dir.shadow.camera.far = 180;
+    dir.shadow.bias = -0.00025;
+    dir.shadow.camera.updateProjectionMatrix();
     this.scene.add(dir);
-    const dir2 = new THREE.DirectionalLight(0xdde8ff, 0.35);
+    const dir2 = new THREE.DirectionalLight(0xdde8ff, 0.48);
     dir2.position.set(-40, 30, -40);
     this.scene.add(dir2);
 
     /* 地面与网格 */
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(90, 48),
-      new THREE.MeshLambertMaterial({ color: 0xdbe7d8 })
+      new THREE.MeshStandardMaterial({ color: 0xc9d2c6, roughness: 0.96, metalness: 0.02 })
     );
     ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
     this.scene.add(ground);
     const grid = new THREE.GridHelper(140, 28, 0xb9c9b6, 0xcdd9ca);
     grid.position.y = 0.015;
@@ -124,7 +150,7 @@ class Viewer3D {
     // 接地软阴影
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(modelType === 'turbine' ? 26 : 12, 32),
-      new THREE.MeshBasicMaterial({ color: 0x5c6b5a, transparent: true, opacity: 0.07, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: 0x4d5a4c, transparent: true, opacity: 0.1, depthWrite: false })
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.03;
@@ -134,6 +160,7 @@ class Viewer3D {
     this.model = modelType === 'turbine'
       ? this._buildTurbine()
       : (this.brand === 'dongmeng' ? this._buildTransformerDm() : this._buildTransformer());
+    this._upgradeMaterials();
     this.scene.add(this.model);
 
     /* 相机初始位 */
@@ -173,17 +200,100 @@ class Viewer3D {
   /* 渐变天空背景纹理 */
   _skyTexture() {
     const cv = document.createElement('canvas');
-    cv.width = 8; cv.height = 256;
+    cv.width = 512; cv.height = 512;
     const ctx = cv.getContext('2d');
-    const grd = ctx.createLinearGradient(0, 0, 0, 256);
-    grd.addColorStop(0, '#c3ddf2');
-    grd.addColorStop(0.55, '#e4eff8');
-    grd.addColorStop(1, '#f2f7f4');
+    const grd = ctx.createLinearGradient(0, 0, 0, 512);
+    grd.addColorStop(0, '#7eb5df');
+    grd.addColorStop(0.48, '#d5e8f4');
+    grd.addColorStop(0.72, '#edf4f7');
+    grd.addColorStop(1, '#f5f5ed');
     ctx.fillStyle = grd;
-    ctx.fillRect(0, 0, 8, 256);
+    ctx.fillRect(0, 0, 512, 512);
+    [[90, 155, 90, 26], [245, 115, 120, 34], [430, 190, 105, 24], [360, 255, 150, 30]]
+      .forEach(([x, y, rx, ry]) => {
+        const cloud = ctx.createRadialGradient(x, y, 1, x, y, rx);
+        cloud.addColorStop(0, 'rgba(255,255,255,0.68)');
+        cloud.addColorStop(0.55, 'rgba(255,255,255,0.24)');
+        cloud.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(1, ry / rx);
+        ctx.translate(-x, -y);
+        ctx.fillStyle = cloud;
+        ctx.fillRect(x - rx, y - rx, rx * 2, rx * 2);
+        ctx.restore();
+      });
     const tex = new THREE.CanvasTexture(cv);
     tex.minFilter = THREE.LinearFilter;
     return tex;
+  }
+
+  /* 程序化室外环境贴图，为金属和涂装提供真实反射 */
+  _environmentTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    const sky = ctx.createLinearGradient(0, 0, 0, 512);
+    sky.addColorStop(0, '#8fc2e8');
+    sky.addColorStop(0.42, '#d7e9f5');
+    sky.addColorStop(0.56, '#f5f2e9');
+    sky.addColorStop(1, '#8e9187');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 1024, 512);
+    const sun = ctx.createRadialGradient(235, 105, 2, 235, 105, 90);
+    sun.addColorStop(0, 'rgba(255,255,245,1)');
+    sun.addColorStop(0.22, 'rgba(255,244,210,0.82)');
+    sun.addColorStop(1, 'rgba(255,244,210,0)');
+    ctx.fillStyle = sun;
+    ctx.fillRect(120, 0, 230, 220);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.minFilter = THREE.LinearFilter;
+    return tex;
+  }
+
+  /* 将原 Phong/Lambert 材质升级为 PBR，同时保留共享材质和透明度 */
+  _upgradeMaterials() {
+    const cache = new Map();
+    const upgrade = material => {
+      if (!material || (!material.isMeshPhongMaterial && !material.isMeshLambertMaterial)) return material;
+      if (cache.has(material.uuid)) return cache.get(material.uuid);
+      const transparent = !!material.transparent;
+      const shininess = Number(material.shininess || 0);
+      const standard = new THREE.MeshStandardMaterial({
+        color: material.color ? material.color.clone() : 0xffffff,
+        map: material.map || null,
+        alphaMap: material.alphaMap || null,
+        normalMap: material.normalMap || null,
+        transparent,
+        opacity: material.opacity == null ? 1 : material.opacity,
+        alphaTest: material.alphaTest || 0,
+        side: material.side,
+        depthTest: material.depthTest,
+        depthWrite: material.depthWrite,
+        vertexColors: !!material.vertexColors,
+        flatShading: !!material.flatShading,
+        emissive: material.emissive ? material.emissive.clone() : new THREE.Color(0x000000),
+        emissiveIntensity: material.emissiveIntensity == null ? 1 : material.emissiveIntensity,
+        roughness: transparent ? 0.16 : Math.max(0.28, Math.min(0.88, 0.86 - shininess / 180)),
+        metalness: transparent ? 0.12 : (shininess > 45 ? 0.3 : 0.16),
+        envMapIntensity: 1.05
+      });
+      standard.name = material.name || '';
+      standard.needsUpdate = true;
+      cache.set(material.uuid, standard);
+      return standard;
+    };
+
+    this.model.traverse(child => {
+      if (!child.isMesh) return;
+      child.material = Array.isArray(child.material)
+        ? child.material.map(upgrade)
+        : upgrade(child.material);
+      child.castShadow = !child.material.transparent;
+      child.receiveShadow = true;
+    });
   }
 
   /* ==================== 风机（1.5MW 双馈机型，外观对照 94/97 号机组照片） ==================== */
@@ -218,6 +328,16 @@ class Viewer3D {
     [[20, 2.3], [40, 1.94]].forEach(p => {
       const fl = new THREE.Mesh(new THREE.TorusGeometry(p[1], 0.12, 8, 24), steelDark);
       fl.rotation.x = Math.PI / 2; fl.position.y = p[0]; g.add(fl);
+      for (let i = 0; i < 20; i++) {
+        const angle = i / 20 * Math.PI * 2;
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.09, 6), steelDark);
+        bolt.position.set(
+          Math.cos(angle) * (p[1] + 0.08),
+          p[0],
+          Math.sin(angle) * (p[1] + 0.08)
+        );
+        g.add(bolt);
+      }
     });
 
     /* ---- 塔底外观：单扇门 + 门前台阶（地面→一级→承台面→三级台阶→进门） ---- */
@@ -230,6 +350,10 @@ class Viewer3D {
     // 门把手 + 百叶通风口
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.06), steelDark);
     handle.position.set(0.22, 2.66, 2.72); g.add(handle);
+    [-0.38, 0, 0.38].forEach(dy => {
+      const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.06), steelDark);
+      hinge.position.set(-0.47, 2.58 + dy, 2.72); g.add(hinge);
+    });
     [0.3, 0.56, 0.82].forEach(dy => {
       const lv = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.1, 0.06), steelDark);
       lv.position.set(0.18, 2.0 + dy, 2.72); g.add(lv);
@@ -400,6 +524,15 @@ class Viewer3D {
     /* ---- 机舱外壳（可透视） ---- */
     const nac = new THREE.Mesh(new THREE.BoxGeometry(10.5, 4.4, 4.4), steel.clone());
     nac.position.set(1, 62.5, 0); g.add(nac); this.shellMeshes.push(nac);
+    [3.1, 1.3, -0.5, -2.3].forEach(x => {
+      [-2.215, 2.215].forEach(z => {
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.65, 0.025), steelDark);
+        seam.position.set(x, 62.5, z);
+        g.add(seam);
+      });
+    });
+    const nacTopSeam = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.035, 0.07), steelDark);
+    nacTopSeam.position.set(1, 64.72, 0); g.add(nacTopSeam);
     const tail = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.2, 3.2), steelDark);
     tail.position.set(-4.6, 62.5, 0); g.add(tail);
     const avLight = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8),
