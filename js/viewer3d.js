@@ -94,7 +94,7 @@ class Viewer3D {
 
     this.scene = new THREE.Scene();
     this.scene.background = this._skyTexture();
-    this.scene.fog = new THREE.FogExp2(0xdce7ee, 0.0018);
+    this.scene.fog = new THREE.FogExp2(0xc8d7df, 0.0012);
 
     this.camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 1000);
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -102,7 +102,7 @@ class Viewer3D {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputEncoding = THREE.sRGBEncoding;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.9;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
@@ -114,10 +114,10 @@ class Viewer3D {
     pmrem.dispose();
 
     /* 灯光 */
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.42));
-    const hemisphere = new THREE.HemisphereLight(0xcfe6ff, 0x8d806d, 0.62);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.26));
+    const hemisphere = new THREE.HemisphereLight(0xbfdcf5, 0x756b5d, 0.36);
     this.scene.add(hemisphere);
-    const dir = new THREE.DirectionalLight(0xfff3df, 1.35);
+    const dir = new THREE.DirectionalLight(0xfff0d8, 1.05);
     dir.position.set(40, 80, 50);
     dir.castShadow = true;
     dir.shadow.mapSize.set(2048, 2048);
@@ -131,14 +131,14 @@ class Viewer3D {
     dir.shadow.bias = -0.00025;
     dir.shadow.camera.updateProjectionMatrix();
     this.scene.add(dir);
-    const dir2 = new THREE.DirectionalLight(0xdde8ff, 0.48);
+    const dir2 = new THREE.DirectionalLight(0xcfe0ff, 0.3);
     dir2.position.set(-40, 30, -40);
     this.scene.add(dir2);
 
     /* 地面与网格 */
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(90, 48),
-      new THREE.MeshStandardMaterial({ color: 0xc9d2c6, roughness: 0.96, metalness: 0.02 })
+      new THREE.MeshStandardMaterial({ color: 0xadb9ab, roughness: 0.98, metalness: 0.01 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -150,7 +150,7 @@ class Viewer3D {
     // 接地软阴影
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(modelType === 'turbine' ? 26 : 12, 32),
-      new THREE.MeshBasicMaterial({ color: 0x4d5a4c, transparent: true, opacity: 0.1, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: 0x344036, transparent: true, opacity: 0.16, depthWrite: false })
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.03;
@@ -203,10 +203,10 @@ class Viewer3D {
     cv.width = 512; cv.height = 512;
     const ctx = cv.getContext('2d');
     const grd = ctx.createLinearGradient(0, 0, 0, 512);
-    grd.addColorStop(0, '#7eb5df');
-    grd.addColorStop(0.48, '#d5e8f4');
-    grd.addColorStop(0.72, '#edf4f7');
-    grd.addColorStop(1, '#f5f5ed');
+    grd.addColorStop(0, '#5f9bc6');
+    grd.addColorStop(0.48, '#b4d4e7');
+    grd.addColorStop(0.72, '#dbe8ed');
+    grd.addColorStop(1, '#e7eadd');
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, 512, 512);
     [[90, 155, 90, 26], [245, 115, 120, 34], [430, 190, 105, 24], [360, 255, 150, 30]]
@@ -262,7 +262,7 @@ class Viewer3D {
       const transparent = !!material.transparent;
       const shininess = Number(material.shininess || 0);
       const standard = new THREE.MeshStandardMaterial({
-        color: material.color ? material.color.clone() : 0xffffff,
+        color: material.color ? material.color.clone().multiplyScalar(0.88) : 0xffffff,
         map: material.map || null,
         alphaMap: material.alphaMap || null,
         normalMap: material.normalMap || null,
@@ -276,9 +276,9 @@ class Viewer3D {
         flatShading: !!material.flatShading,
         emissive: material.emissive ? material.emissive.clone() : new THREE.Color(0x000000),
         emissiveIntensity: material.emissiveIntensity == null ? 1 : material.emissiveIntensity,
-        roughness: transparent ? 0.16 : Math.max(0.28, Math.min(0.88, 0.86 - shininess / 180)),
-        metalness: transparent ? 0.12 : (shininess > 45 ? 0.3 : 0.16),
-        envMapIntensity: 1.05
+        roughness: transparent ? 0.2 : Math.max(0.38, Math.min(0.92, 0.9 - shininess / 220)),
+        metalness: transparent ? 0.08 : (shininess > 45 ? 0.18 : 0.08),
+        envMapIntensity: 0.58
       });
       standard.name = material.name || '';
       standard.needsUpdate = true;
