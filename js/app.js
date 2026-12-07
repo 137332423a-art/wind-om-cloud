@@ -675,10 +675,14 @@ const App = {
 
   /* ================= 弹窗 ================= */
   modal(html) {
+    window.DeviceMap?.suspendInteraction();
     document.getElementById('modalBox').innerHTML = html;
     document.getElementById('modalMask').classList.remove('hidden');
   },
-  closeModal() { document.getElementById('modalMask').classList.add('hidden'); },
+  closeModal() {
+    document.getElementById('modalMask').classList.add('hidden');
+    window.DeviceMap?.resumeInteraction();
+  },
 
   unitModal() {
     const opts = Object.keys(DEVICE_TYPES).map(k => {

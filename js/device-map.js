@@ -13,6 +13,7 @@ const DeviceMap = {
   recording: null,
   watchId: null,
   bound: false,
+  savedInteraction: null,
 
   key() {
     return String(window.CLOUD_CONFIG?.tencentMapKey || '').trim();
@@ -85,6 +86,38 @@ const DeviceMap = {
     document.getElementById('mapAddLocationBtn')?.classList.remove('hidden');
     document.getElementById('mapRecordCableBtn')?.classList.remove('hidden');
     document.getElementById('mapDeleteDeviceBtn')?.classList.toggle('hidden', !App.isAdmin());
+  },
+
+  suspendInteraction() {
+    if (!this.map || this.savedInteraction) return;
+    this.savedInteraction = {
+      draggable: this.map.getDraggable(),
+      scrollable: this.map.getScrollable(),
+      doubleClickZoom: this.map.getDoubleClickZoom(),
+      touchZoomable: this.map.getTouchZoomable(),
+      rotatable: this.map.getRotatable(),
+      pitchable: this.map.getPitchable()
+    };
+    this.map.setDraggable(false);
+    this.map.setScrollable(false);
+    this.map.setDoubleClickZoom(false);
+    this.map.setTouchZoomable(false);
+    this.map.setRotatable(false);
+    this.map.setPitchable(false);
+    document.body.classList.add('map-modal-open');
+  },
+
+  resumeInteraction() {
+    document.body.classList.remove('map-modal-open');
+    if (!this.map || !this.savedInteraction) return;
+    const saved = this.savedInteraction;
+    this.savedInteraction = null;
+    this.map.setDraggable(saved.draggable);
+    this.map.setScrollable(saved.scrollable);
+    this.map.setDoubleClickZoom(saved.doubleClickZoom);
+    this.map.setTouchZoomable(saved.touchZoomable);
+    this.map.setRotatable(saved.rotatable);
+    this.map.setPitchable(saved.pitchable);
   },
 
   locatedUnits() {

@@ -169,6 +169,7 @@ body.map-view #view-map.active { display: flex; flex-direction: column; height: 
 .map-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .map-stage { position: relative; flex: 1 1 auto; min-height: 420px; overflow: hidden; background: #dfe8ef; }
 #deviceMap { position: absolute; inset: 0; background: #dfe8ef; }
+body.map-modal-open #deviceMap { pointer-events: none !important; }
 .map-status {
   position: absolute;
   top: 12px;
