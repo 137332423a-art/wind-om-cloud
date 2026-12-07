@@ -8,8 +8,18 @@ create table if not exists public.units (
   name text not null,
   farm text not null default '默认风场',
   model text not null default '',
+  latitude double precision,
+  longitude double precision,
+  location_accuracy double precision,
+  located_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+alter table public.units
+  add column if not exists latitude double precision,
+  add column if not exists longitude double precision,
+  add column if not exists location_accuracy double precision,
+  add column if not exists located_at timestamptz;
 
 create table if not exists public.defects (
   id uuid primary key default gen_random_uuid(),
@@ -41,6 +51,16 @@ create table if not exists public.photos (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.cable_routes (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  from_unit_id uuid references public.units(id) on delete set null,
+  to_unit_id uuid references public.units(id) on delete set null,
+  path jsonb not null default '[]'::jsonb,
+  length_m double precision not null default 0,
+  created_at timestamptz not null default now()
+);
+
 create index if not exists defects_unit_id_idx on public.defects(unit_id);
 create index if not exists defects_status_idx on public.defects(status);
 create index if not exists defects_next_remind_idx on public.defects(next_remind);
@@ -49,6 +69,7 @@ create index if not exists photos_defect_id_idx on public.photos(defect_id);
 alter table public.units enable row level security;
 alter table public.defects enable row level security;
 alter table public.photos enable row level security;
+alter table public.cable_routes enable row level security;
 
 grant select, insert, update, delete on all tables in schema public to authenticated;
 
@@ -69,6 +90,21 @@ for all
 to authenticated
 using (lower(auth.jwt() ->> 'email') = '1373324231@qq.com')
 with check (lower(auth.jwt() ->> 'email') = '1373324231@qq.com');
+
+drop policy if exists "authenticated insert units" on public.units;
+create policy "authenticated insert units"
+on public.units
+for insert
+to authenticated
+with check (true);
+
+drop policy if exists "authenticated update units" on public.units;
+create policy "authenticated update units"
+on public.units
+for update
+to authenticated
+using (true)
+with check (true);
 
 drop policy if exists "authenticated manage defects" on public.defects;
 create policy "authenticated manage defects"
@@ -106,3 +142,33 @@ for all
 to authenticated
 using (bucket_id = 'defect-photos')
 with check (bucket_id = 'defect-photos');
+
+drop policy if exists "authenticated read cable routes" on public.cable_routes;
+create policy "authenticated read cable routes"
+on public.cable_routes
+for select
+to authenticated
+using (true);
+
+drop policy if exists "admin manage cable routes" on public.cable_routes;
+create policy "admin manage cable routes"
+on public.cable_routes
+for all
+to authenticated
+using (lower(auth.jwt() ->> 'email') = '1373324231@qq.com')
+with check (lower(auth.jwt() ->> 'email') = '1373324231@qq.com');
+
+drop policy if exists "authenticated insert cable routes" on public.cable_routes;
+create policy "authenticated insert cable routes"
+on public.cable_routes
+for insert
+to authenticated
+with check (true);
+
+drop policy if exists "authenticated update cable routes" on public.cable_routes;
+create policy "authenticated update cable routes"
+on public.cable_routes
+for update
+to authenticated
+using (true)
+with check (true);

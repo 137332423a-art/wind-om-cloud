@@ -6,7 +6,7 @@
 
 const DB_VER = 2;
 
-const DB = {
+const CloudDB = {
   async open() {
     if (!Auth.configured()) {
       throw this._error('请先配置 Supabase 项目地址和公开密钥', 'CONFIG_REQUIRED');
@@ -92,6 +92,30 @@ const DB = {
     return rows.map(row => this._defectFromRow(row));
   },
 
+  async getCableRoutes() {
+    const rows = await this._select('cable_routes', 'select=*&order=created_at.asc');
+    return rows.map(row => this._cableRouteFromRow(row));
+  },
+
+  async putCableRoute(route) {
+    await this._request('/rest/v1/cable_routes', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify(this._cableRouteToRow(route))
+    });
+    return route;
+  },
+
+  async delCableRoute(id) {
+    await this._request(`/rest/v1/cable_routes?id=eq.${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { 'Prefer': 'return=minimal' }
+    });
+  },
+
   async clearAll() {
     const photos = await this._select('photos', 'select=*');
     for (const row of photos) {
@@ -99,14 +123,15 @@ const DB = {
         method: 'DELETE'
       }, true);
     }
+    await this._deleteAll('cable_routes');
     await this._deleteAll('photos');
     await this._deleteAll('defects');
     await this._deleteAll('units');
   },
 
   async exportJSON() {
-    const [units, defects, photos] = await Promise.all([
-      this.getAll('units'), this.getAll('defects'), this.getAll('photos')
+    const [units, defects, photos, cableRoutes] = await Promise.all([
+      this.getAll('units'), this.getAll('defects'), this.getAll('photos'), this.getCableRoutes()
     ]);
     const photosB64 = [];
     for (const photo of photos) {
@@ -122,7 +147,8 @@ const DB = {
       exportedAt: new Date().toISOString(),
       units,
       defects,
-      photos: photosB64
+      photos: photosB64,
+      cableRoutes
     };
   },
 
@@ -135,6 +161,15 @@ const DB = {
       const id = this._uuid(unit.id);
       unitIds.set(unit.id, id);
       await this.put('units', { ...unit, id });
+    }
+
+    for (const route of (data.cableRoutes || [])) {
+      await this.putCableRoute({
+        ...route,
+        id: this._uuid(route.id),
+        fromUnitId: unitIds.get(route.fromUnitId) || null,
+        toUnitId: unitIds.get(route.toUnitId) || null
+      });
     }
 
     const defectIds = new Map();
@@ -260,6 +295,10 @@ const DB = {
       name: row.name,
       farm: row.farm || '默认风场',
       model: row.model || '',
+      latitude: row.latitude == null ? null : Number(row.latitude),
+      longitude: row.longitude == null ? null : Number(row.longitude),
+      locationAccuracy: row.location_accuracy == null ? null : Number(row.location_accuracy),
+      locatedAt: row.located_at || '',
       createdAt: row.created_at
     };
   },
@@ -272,6 +311,10 @@ const DB = {
       name: unit.name,
       farm: unit.farm || '默认风场',
       model: unit.model || '',
+      latitude: unit.latitude == null ? null : Number(unit.latitude),
+      longitude: unit.longitude == null ? null : Number(unit.longitude),
+      location_accuracy: unit.locationAccuracy == null ? null : Number(unit.locationAccuracy),
+      located_at: unit.locatedAt || null,
       created_at: unit.createdAt || new Date().toISOString()
     };
   },
@@ -330,6 +373,30 @@ const DB = {
     };
   },
 
+  _cableRouteFromRow(row) {
+    return {
+      id: row.id,
+      name: row.name,
+      fromUnitId: row.from_unit_id || '',
+      toUnitId: row.to_unit_id || '',
+      path: row.path || [],
+      lengthM: Number(row.length_m || 0),
+      createdAt: row.created_at
+    };
+  },
+
+  _cableRouteToRow(route) {
+    return {
+      id: this._uuid(route.id),
+      name: route.name,
+      from_unit_id: route.fromUnitId || null,
+      to_unit_id: route.toUnitId || null,
+      path: route.path || [],
+      length_m: Number(route.lengthM || 0),
+      created_at: route.createdAt || new Date().toISOString()
+    };
+  },
+
   _blobToB64(blob) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -355,3 +422,5 @@ const DB = {
     return error;
   }
 };
+
+const DB = window.DEMO_MODE ? DemoDB : CloudDB;

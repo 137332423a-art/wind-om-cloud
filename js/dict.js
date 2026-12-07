@@ -73,9 +73,21 @@ const DEVICE_TYPES = {
       { id: 'base_x',     name: '基础/围栏',        cats: ['基础开裂/下沉', '围栏损坏', '周边积水/杂草', '其他'] }
     ]
   },
+  tower: {
+    name: '终端塔', icon: '🗼', model3d: 'tower',
+    parts: [
+      { id: 'foundation',   name: '基础/保护帽',       cats: ['基础开裂', '保护帽破损', '塔脚积水', '锚栓松动/锈蚀', '其他'] },
+      { id: 'tower_body',   name: '塔身/主材',         cats: ['主材变形', '角钢锈蚀', '螺栓缺失/松动', '防盗螺母失效', '其他'] },
+      { id: 'crossarm',     name: '横担',              cats: ['横担变形', '连接螺栓松动', '构件缺失', '锈蚀', '其他'] },
+      { id: 'insulator',    name: '绝缘子',            cats: ['绝缘子破损', '绝缘子污秽', '放电痕迹', '销钉缺失', '其他'] },
+      { id: 'cable_terminal', name: '电缆终端/引下线', cats: ['终端头破损', '引下线固定松动', '接线端子发热', '护套破损', '其他'] },
+      { id: 'grounding',    name: '接地装置',          cats: ['接地扁铁锈蚀断开', '接地电阻超标', '接地标识缺失', '其他'] },
+      { id: 'lightning',    name: '避雷器/防雷装置',   cats: ['避雷器破损', '计数器异常', '引线断开', '其他'] },
+      { id: 'warning_sign', name: '警示标识/围栏',     cats: ['标识缺失/破损', '围栏损坏', '门锁失效', '周边杂草/积水', '其他'] }
+    ]
+  },
   /* ---- 二期规划设备类型（界面中置灰显示） ---- */
-  line:  { name: '集电线路', icon: '🗼', planned: true, parts: [] },
-  tower: { name: '杆塔',     icon: '🗼', planned: true, parts: [] },
+  line:  { name: '集电线路', icon: '〰️', planned: true, parts: [] },
   cable: { name: '地埋电缆', icon: '〰️', planned: true, parts: [] }
 };
 

@@ -10,6 +10,8 @@ const App = {
   viewer: null,
   role: 'operator',
   treeFilter: 'all',   // 侧栏类型页签：all / turbine / transformer
+  dashboardType: 'all',
+  statsType: 'all',
   entryUnitType: '',   // 缺陷录入设备类型筛选
   filters: { level: '', status: '', part: '' },
 
@@ -18,7 +20,7 @@ const App = {
     this.role = this.resolveRole();
     this.applyRoleUI();
     await this.reload();
-    if (this.isAdmin() && await this.ensureTransformerUnits68To134()) await this.reload();
+    if (!window.DEMO_MODE && this.isAdmin() && await this.ensureUnits68To134()) await this.reload();
     this.bindNav();
     this.bindEntryForm();
     this.bindDataPanel();
@@ -28,6 +30,7 @@ const App = {
   },
 
   resolveRole() {
+    if (window.DEMO_MODE) return 'admin';
     const email = String(Auth.session()?.user?.email || '').trim().toLowerCase();
     const admins = (window.CLOUD_CONFIG?.adminEmails || [])
       .map(item => String(item).trim().toLowerCase())
@@ -40,10 +43,25 @@ const App = {
   },
 
   applyRoleUI() {
+    const demoBanner = document.getElementById('demoBanner');
+    if (demoBanner) demoBanner.classList.toggle('hidden', !window.DEMO_MODE);
+    const logoutBtn = document.getElementById('logoutBtn');
+    if (logoutBtn) logoutBtn.classList.toggle('hidden', !!window.DEMO_MODE);
     const dataNav = document.querySelector('.nav-btn[data-view="data"]');
     if (dataNav) dataNav.classList.toggle('hidden', !this.isAdmin());
     const addUnitBtn = document.getElementById('addUnitBtn');
-    if (addUnitBtn) addUnitBtn.classList.toggle('hidden', !this.isAdmin());
+    if (addUnitBtn) addUnitBtn.classList.remove('hidden');
+    const demoResetBtn = document.getElementById('demoResetBtn');
+    if (demoResetBtn && window.DEMO_MODE) {
+      demoResetBtn.onclick = async () => {
+        if (!confirm('重置后会清空当前练习数据，并恢复 10 台风机和 10 台箱变。确定继续？')) return;
+        await DB.reset();
+        for (const url of this.photos.values()) URL.revokeObjectURL(url);
+        this.photos.clear();
+        this.currentUnitId = null;
+        await this.reload();
+      };
+    }
   },
 
   async reload() {
@@ -54,37 +72,57 @@ const App = {
     if (this.currentUnitId) this.renderLedger();
     this.renderStats();
     this.updateBell();
+    if (window.DeviceMap?.map) window.DeviceMap.render();
   },
 
-  async ensureTransformerUnits68To134() {
+  async ensureUnits68To134() {
     const start = 68;
     const end = 134;
     const farm = '彰北中心站';
     const taikaiNumbers = new Set([94, 115, 134]);
-    const existingNumbers = new Set(
+    const existingTransformerNumbers = new Set(
       this.units
         .filter(unit => unit.type === 'transformer')
         .map(unit => String(unit.name || '').match(/\d+/))
         .filter(Boolean)
         .map(match => Number(match[0]))
     );
+    const existingTurbineNumbers = new Set(
+      this.units
+        .filter(unit => unit.type === 'turbine')
+        .map(unit => String(unit.name || '').match(/\d+/))
+        .filter(Boolean)
+        .map(match => Number(match[0]))
+    );
     const missing = [];
     for (let number = start; number <= end; number++) {
-      if (existingNumbers.has(number)) continue;
-      missing.push({
-        id: uid(),
-        type: 'transformer',
-        brand: taikaiNumbers.has(number) ? 'taikai' : 'dongmeng',
-        name: `#${number}箱变`,
-        farm,
-        model: '',
-        createdAt: new Date().toISOString()
-      });
+      if (!existingTransformerNumbers.has(number)) {
+        missing.push({
+          id: uid(),
+          type: 'transformer',
+          brand: taikaiNumbers.has(number) ? 'taikai' : 'dongmeng',
+          name: `#${number}箱变`,
+          farm,
+          model: '',
+          createdAt: new Date().toISOString()
+        });
+      }
+      if (number >= 69 && !existingTurbineNumbers.has(number)) {
+        missing.push({
+          id: uid(),
+          type: 'turbine',
+          brand: '',
+          name: `#${number}风机`,
+          farm,
+          model: '',
+          createdAt: new Date().toISOString()
+        });
+      }
     }
     if (!missing.length) return false;
     try {
       await DB.putMany('units', missing);
-      console.info(`已补齐 ${missing.length} 台彰北中心站箱变`);
+      console.info(`已补齐 ${missing.length} 台彰北中心站设备`);
       return true;
     } catch (error) {
       console.error('补齐箱变失败', error);
@@ -102,12 +140,20 @@ const App = {
 
   showView(name) {
     if (name === 'data' && !this.isAdmin()) return;
+    document.body.classList.toggle('map-view', name === 'map');
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === name));
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
     const tf = document.getElementById('treeTabs');
     if (tf) tf.classList.toggle('show', name === 'ledger');   // 类型筛选只在机组台账页显示
     if (name === 'stats') this.renderStats();
     if (name === 'entry') this.fillUnitSelect();
+    if (name === 'map') {
+      window.DeviceMap?.init().catch(error => {
+        console.error('地图初始化失败', error);
+        const status = document.getElementById('mapStatus');
+        if (status) status.textContent = error.message || '地图加载失败';
+      });
+    }
     if (name === 'ledger' && this.currentUnitId) setTimeout(() => this.initViewer(), 50);
   },
 
@@ -166,16 +212,38 @@ const App = {
 
   /* ================= 驾驶舱 ================= */
   renderDashboard() {
+    const type = this.dashboardType || 'all';
+    const visibleUnits = type === 'all' ? this.units : this.units.filter(unit => unit.type === type);
+    const visibleIds = new Set(visibleUnits.map(unit => unit.id));
+    const visibleDefects = this.defects.filter(defect => visibleIds.has(defect.unitId));
     const counts = { 4: 0, 3: 0, 2: 0, 1: 0, 0: 0 };
-    const unitInfo = this.units.map(u => {
+    const unitInfo = visibleUnits.map(u => {
       const ds = this.defects.filter(d => d.unitId === u.id);
       const h = unitHealth(ds);
       counts[h]++;
       return { u, ds, h, open: ds.filter(d => d.status !== 'resolved') };
     });
 
+    const tabs = document.getElementById('dashboardTabs');
+    const tabDefs = [
+      { key: 'all', label: '全部', count: this.units.length },
+      { key: 'turbine', label: '风机', count: this.units.filter(unit => unit.type === 'turbine').length },
+      { key: 'transformer', label: '箱变', count: this.units.filter(unit => unit.type === 'transformer').length }
+    ];
+    tabs.innerHTML = tabDefs.map(item =>
+      `<button class="view-tab ${type === item.key ? 'active' : ''}" data-type="${item.key}">${item.label}<span class="cnt">${item.count}</span></button>`
+    ).join('');
+    tabs.querySelectorAll('[data-type]').forEach(button => {
+      button.onclick = () => {
+        this.dashboardType = button.dataset.type;
+        this.renderDashboard();
+      };
+    });
+
+    const turbineCount = this.units.filter(unit => unit.type === 'turbine').length;
+    const transformerCount = this.units.filter(unit => unit.type === 'transformer').length;
     document.getElementById('dashSummary').textContent =
-      `共 ${this.units.length} 台设备 · 未闭环缺陷 ${this.defects.filter(d => d.status !== 'resolved').length} 项`;
+      `风机 ${turbineCount} 台 · 箱变 ${transformerCount} 台 · 未闭环缺陷 ${visibleDefects.filter(d => d.status !== 'resolved').length} 项`;
 
     const hb = document.getElementById('healthBar');
     hb.innerHTML =
@@ -199,7 +267,7 @@ const App = {
         <div class="uc-row"><span>状态：<b style="color:${color}">${hName}</b></span><span>未闭环 ${open.length} / 累计 ${ds.length}</span></div>
         <div class="uc-chips">${chips}${open.length > 4 ? `<span class="chip" style="background:#90a4ae">+${open.length - 4}</span>` : ''}</div>
       </div>`;
-    }).join('') || '<div class="empty-tip">暂无机组，请先在左侧 ＋ 新增机组</div>';
+    }).join('') || `<div class="empty-tip">${type === 'all' ? '暂无机组，请先在左侧 ＋ 新增机组' : '当前分类暂无设备'}</div>`;
 
     cards.querySelectorAll('.unit-card').forEach(el => {
       el.onclick = () => { this.currentUnitId = el.dataset.id; this.renderSidebar(); this.showView('ledger'); this.renderLedger(); };
@@ -613,7 +681,6 @@ const App = {
   closeModal() { document.getElementById('modalMask').classList.add('hidden'); },
 
   unitModal() {
-    if (!this.isAdmin()) return;
     const opts = Object.keys(DEVICE_TYPES).map(k => {
       const t = DEVICE_TYPES[k];
       return `<option value="${k}" ${t.planned ? 'disabled' : ''}>${t.icon || ''} ${t.name}${t.planned ? '（二期规划）' : ''}</option>`;
@@ -754,7 +821,7 @@ const App = {
         <td>${await photoCells(d)}</td></tr>`);
     }
     document.getElementById('printArea').innerHTML = `
-      <h1>${esc(u.name)} 智慧运维台账（图文报告）</h1>
+      <h1>${esc(u.name)} · 睿源—数字化运维台账管理平台</h1>
       <div class="p-meta">${DEVICE_TYPES[u.type]?.name || ''}${u.type === 'transformer' ? ' · ' + brandName(u.brand) : ''} · ${esc(u.farm || '')} ${u.model ? '· ' + esc(u.model) : ''} ·
         当前状态：${h === 0 ? HEALTH_GOOD.name : LEVELS[h].name} · 累计缺陷 ${ds.length} 项 · 生成日期 ${todayStr()}</div>
       <table><thead><tr><th>部位</th><th>缺陷类型</th><th>等级</th><th>描述</th><th>状态</th><th>发现日期</th><th>填报人</th><th>照片</th></tr></thead>
@@ -765,10 +832,47 @@ const App = {
   /* ================= 统计 ================= */
   renderStats() {
     const body = document.getElementById('statsBody');
-    if (!this.defects.length) { body.innerHTML = '<div class="empty-tip">暂无数据</div>'; return; }
+    const type = this.statsType || 'all';
+    const unitIdsByType = type === 'all'
+      ? null
+      : new Set(this.units.filter(unit => unit.type === type).map(unit => unit.id));
+    const dataDefects = unitIdsByType
+      ? this.defects.filter(defect => unitIdsByType.has(defect.unitId))
+      : this.defects;
+    const tabs = document.getElementById('statsTabs');
+    const tabDefs = [
+      { key: 'all', label: '全部', count: this.defects.length },
+      {
+        key: 'turbine',
+        label: '风机',
+        count: this.defects.filter(defect => {
+          const unit = this.units.find(item => item.id === defect.unitId);
+          return unit?.type === 'turbine';
+        }).length
+      },
+      {
+        key: 'transformer',
+        label: '箱变',
+        count: this.defects.filter(defect => {
+          const unit = this.units.find(item => item.id === defect.unitId);
+          return unit?.type === 'transformer';
+        }).length
+      }
+    ];
+    tabs.innerHTML = tabDefs.map(item =>
+      `<button class="view-tab ${type === item.key ? 'active' : ''}" data-type="${item.key}">${item.label}<span class="cnt">${item.count}</span></button>`
+    ).join('');
+    tabs.querySelectorAll('[data-type]').forEach(button => {
+      button.onclick = () => {
+        this.statsType = button.dataset.type;
+        this.renderStats();
+      };
+    });
+
+    if (!dataDefects.length) { body.innerHTML = '<div class="empty-tip">暂无数据</div>'; return; }
 
     const byLevel = {}, byPart = {}, byStatus = {}, byMonth = {};
-    this.defects.forEach(d => {
+    dataDefects.forEach(d => {
       byLevel[d.level] = (byLevel[d.level] || 0) + 1;
       const u = this.units.find(x => x.id === d.unitId);
       const pn = partName(u?.type, d.part);
@@ -791,14 +895,14 @@ const App = {
       .map(([k, v]) => bar(k, v, maxMonth, '#43a047')).join('');
 
     const resolved = byStatus.resolved || 0;
-    const rate = Math.round(resolved / this.defects.length * 100);
+    const rate = Math.round(resolved / dataDefects.length * 100);
 
     body.innerHTML = `
       <div class="stat-card"><h3>按严重等级</h3>
-        ${Object.keys(LEVELS).sort((a, b) => b - a).map(l => bar(LEVELS[l].name, byLevel[l] || 0, this.defects.length, LEVELS[l].color)).join('')}
+        ${Object.keys(LEVELS).sort((a, b) => b - a).map(l => bar(LEVELS[l].name, byLevel[l] || 0, dataDefects.length, LEVELS[l].color)).join('')}
       </div>
       <div class="stat-card"><h3>按处理状态（消缺率 ${rate}%）</h3>
-        ${STATUS_FLOW.map(s => bar(STATUS[s].name, byStatus[s] || 0, this.defects.length, STATUS[s].color)).join('')}
+        ${STATUS_FLOW.map(s => bar(STATUS[s].name, byStatus[s] || 0, dataDefects.length, STATUS[s].color)).join('')}
       </div>
       <div class="stat-card"><h3>高发部位 TOP10</h3>${partRows}</div>
       <div class="stat-card"><h3>月度缺陷趋势</h3>${monthRows || '<div class="empty-tip">无</div>'}</div>`;

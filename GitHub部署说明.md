@@ -32,6 +32,12 @@ https://github.com/137332423a-art/wind-om-cloud.git
 https://137332423a-art.github.io/wind-om-cloud/
 ```
 
+免登录练习模式：
+
+```text
+https://137332423a-art.github.io/wind-om-cloud/?demo=1
+```
+
 ## 已验证的数据架构
 
 - 前端：GitHub Pages

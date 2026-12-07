@@ -25,7 +25,7 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir -p _site
-          cp index.html _site/
+          cp index.html demo.html _site/
           cp -R css js vendor _site/
 
       - name: Configure Pages

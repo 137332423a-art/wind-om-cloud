@@ -70,6 +70,16 @@ const ANCHORS = {
     enclosure:  [ 2.4, 3.2, 2.75],
     ground:     [ 6.9, 0.5, 3.3],
     base_x:     [-1.0, 0.4, 3.7]
+  },
+  tower: {
+    foundation:   [ 0, 0.45, 3.4],
+    tower_body:   [ 0, 8, 1.7],
+    crossarm:     [ 0, 15.8, 0],
+    insulator:    [ 4.1, 16.4, 0],
+    cable_terminal: [ 4.1, 12.8, 0.8],
+    grounding:    [ 3.4, 0.45, 2.8],
+    lightning:    [ 0, 18.5, 0],
+    warning_sign: [ 2.1, 2.0, 1.5]
   }
 };
 
@@ -133,15 +143,19 @@ class Viewer3D {
     /* 模型 */
     this.model = modelType === 'turbine'
       ? this._buildTurbine()
-      : (this.brand === 'dongmeng' ? this._buildTransformerDm() : this._buildTransformer());
+      : (modelType === 'tower'
+        ? this._buildTower()
+        : (this.brand === 'dongmeng' ? this._buildTransformerDm() : this._buildTransformer()));
     this.scene.add(this.model);
 
     /* 相机初始位 */
     const isDm = this.modelType === 'transformer' && this.brand === 'dongmeng';
     this._home = modelType === 'turbine'
       ? { r: 120, cy: 48, theta: 0.62, phi: 1.22 }
-      : (isDm ? { r: 18.5, cx: 0.6, cy: 3.1, theta: 2.05, phi: 1.31 }
-              : { r: 25.5, cx: 1.0, cy: 3.4, theta: 2.0, phi: 1.29 });
+      : (modelType === 'tower'
+        ? { r: 32, cy: 8.5, theta: 0.72, phi: 1.24 }
+        : (isDm ? { r: 18.5, cx: 0.6, cy: 3.1, theta: 2.05, phi: 1.31 }
+                : { r: 25.5, cx: 1.0, cy: 3.4, theta: 2.0, phi: 1.29 }));
     this._sph = { theta: this._home.theta, phi: this._home.phi, r: this._home.r };
     this._target = new THREE.Vector3(this._home.cx || 0, this._home.cy, 0);
 
@@ -957,6 +971,94 @@ class Viewer3D {
     const gnd = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 1.6),
       new THREE.MeshPhongMaterial({ color: 0xa1887f }));
     gnd.position.set(7.5, 0.55, 3.6); g.add(gnd);
+
+    return g;
+  }
+
+  /* ==================== 终端塔（格构式角钢塔，对接地图定位与线路运维） ==================== */
+  _buildTower() {
+    const g = new THREE.Group();
+    const steel = new THREE.MeshPhongMaterial({ color: 0x87949e, shininess: 35 });
+    const steelDark = new THREE.MeshPhongMaterial({ color: 0x596772 });
+    const concrete = new THREE.MeshPhongMaterial({ color: 0xc8c4ba });
+    const insulatorMat = new THREE.MeshPhongMaterial({ color: 0xe7edf0, shininess: 70 });
+    const warningMat = new THREE.MeshPhongMaterial({ color: 0xf3c623 });
+    const cableMat = new THREE.MeshPhongMaterial({ color: 0x202b32 });
+
+    const beam = (a, b, width, material) => {
+      const start = new THREE.Vector3(a[0], a[1], a[2]);
+      const end = new THREE.Vector3(b[0], b[1], b[2]);
+      const direction = end.clone().sub(start);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, direction.length(), width), material);
+      mesh.position.copy(start).add(end).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+      g.add(mesh);
+      return mesh;
+    };
+
+    /* 基础、塔脚保护帽 */
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.7, 8.4), concrete);
+    pad.position.y = 0.35; g.add(pad);
+    for (const x of [-3, 3]) {
+      for (const z of [-3, 3]) {
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.9, 1.0), concrete);
+        foot.position.set(x, 0.92, z); g.add(foot);
+      }
+    }
+
+    /* 四根主材，向上收口 */
+    const corners = (y, half) => [
+      [-half, y, -half], [half, y, -half], [half, y, half], [-half, y, half]
+    ];
+    const levels = [0.9, 4.1, 7.3, 10.5, 13.7, 16.0];
+    const halfAt = y => 3 - (y - 0.9) / 15.1 * 2.05;
+    for (let side = 0; side < 4; side++) {
+      const low = corners(0.9, 3)[side];
+      const high = corners(16, 0.95)[side];
+      beam(low, high, 0.24, steel);
+    }
+
+    /* 水平圈梁与斜撑 */
+    for (let levelIndex = 0; levelIndex < levels.length; levelIndex++) {
+      const y = levels[levelIndex];
+      const ring = corners(y, halfAt(y));
+      for (let side = 0; side < 4; side++) {
+        beam(ring[side], ring[(side + 1) % 4], 0.14, steel);
+        if (levelIndex < levels.length - 1) {
+          const next = corners(levels[levelIndex + 1], halfAt(levels[levelIndex + 1]));
+          beam(ring[side], next[(side + 1) % 4], 0.1, steelDark);
+          beam(ring[side], next[side], 0.1, steelDark);
+        }
+      }
+    }
+
+    /* 顶部横担与绝缘子串 */
+    const crossarm = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.34, 0.42), steel);
+    crossarm.position.set(0, 15.45, 0); g.add(crossarm);
+    beam([0, 14.2, 0], [-5.0, 15.45, 0], 0.16, steelDark);
+    beam([0, 14.2, 0], [5.0, 15.45, 0], 0.16, steelDark);
+    for (const x of [-4.1, 0, 4.1]) {
+      const insulator = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.1, 12), insulatorMat);
+      insulator.position.set(x, 16.17, 0); g.add(insulator);
+    }
+
+    /* 中心避雷针、引下线与电缆终端 */
+    const lightningRod = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.12, 2.8, 10), steelDark);
+    lightningRod.position.set(0, 17.7, 0); g.add(lightningRod);
+    const lightningTip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.45, 10), steelDark);
+    lightningTip.position.set(0, 19.3, 0); g.add(lightningTip);
+    const downLead = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 14.2, 8), cableMat);
+    downLead.position.set(4.1, 8.3, 0.8); g.add(downLead);
+    const terminal = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.0, 0.35), steelDark);
+    terminal.position.set(4.1, 15.1, 0.8); g.add(terminal);
+
+    /* 接地扁铁、警示牌与围栏门 */
+    const groundStrip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 4.2), steelDark);
+    groundStrip.position.set(3.4, 0.48, 1.7); g.add(groundStrip);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.55, 0.06), warningMat);
+    sign.position.set(2.1, 2.0, 1.5); g.add(sign);
+    const gatePost = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.2, 0.1), steelDark);
+    gatePost.position.set(-2.2, 1.1, 2.7); g.add(gatePost);
 
     return g;
   }
