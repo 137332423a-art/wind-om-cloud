@@ -11,9 +11,10 @@ const DeviceMap = {
   tempLayer: null,
   currentMarkerLayer: null,
   accuracyLayer: null,
+  labelLayer: null,
   routes: [],
   currentLocation: null,
-  showCableRoutes: false,
+  cableHiddenByUser: false,
   recording: null,
   watchId: null,
   bound: false,
@@ -64,6 +65,13 @@ const DeviceMap = {
       zoom: 14,
       viewMode: '2D'
     });
+    ['zoom_changed', 'idle'].forEach(eventName => {
+      this.map.on(eventName, () => {
+        this.updateZoomLabels();
+        this.renderRoutes();
+        this.updateCableToggle();
+      });
+    });
     this.setStatus('地图已加载，可点击“定位我”');
   },
 
@@ -91,7 +99,7 @@ const DeviceMap = {
       else this.openCableModal();
     };
     document.getElementById('mapToggleCableBtn').onclick = () => {
-      this.showCableRoutes = !this.showCableRoutes;
+      this.cableHiddenByUser = !this.cableHiddenByUser;
       this.renderRoutes();
       this.updateCableToggle();
     };
@@ -108,8 +116,9 @@ const DeviceMap = {
   updateCableToggle() {
     const button = document.getElementById('mapToggleCableBtn');
     if (!button) return;
-    button.classList.toggle('hidden', !this.routes.length);
-    button.textContent = this.showCableRoutes ? '隐藏电缆' : '显示电缆';
+    const zoom = Number(this.map?.getZoom?.()) || 0;
+    button.classList.toggle('hidden', !this.routes.length || zoom < 16);
+    button.textContent = this.cableHiddenByUser ? '显示电缆' : '隐藏电缆';
   },
 
   suspendInteraction() {
@@ -322,9 +331,48 @@ const DeviceMap = {
     } else {
       this.markerLayer.setGeometries(geometries);
     }
+    this.updateZoomLabels();
     this.renderRoutes();
     const summary = document.getElementById('mapSummary');
     if (summary) summary.textContent = `已定位 ${units.length} / ${App.units.length} 台设备 · 电缆 ${this.routes.length} 段`;
+  },
+
+  updateZoomLabels() {
+    if (!this.map || !window.TMap) return;
+    const zoom = Number(this.map.getZoom()) || 0;
+    const geometries = zoom >= 16
+      ? this.locatedUnits().map(unit => ({
+          id: unit.id,
+          styleId: 'deviceName',
+          position: new TMap.LatLng(Number(unit.latitude), Number(unit.longitude)),
+          content: String(unit.name || '')
+        }))
+      : [];
+    if (!this.labelLayer) {
+      this.labelLayer = new TMap.MultiLabel({
+        map: this.map,
+        styles: {
+          deviceName: new TMap.LabelStyle({
+            color: '#17324a',
+            size: 12,
+            offset: { x: 0, y: -48 },
+            alignment: 'center',
+            verticalAlignment: 'bottom',
+            backgroundColor: 'rgba(255,255,255,0.94)',
+            borderColor: '#b8c8d6',
+            borderWidth: 1,
+            padding: '3px 6px'
+          })
+        },
+        geometries
+      });
+      this.labelLayer.on('click', event => {
+        const unit = App.units.find(item => item.id === event.geometry?.id);
+        if (unit) this.showUnit(unit);
+      });
+    } else {
+      this.labelLayer.setGeometries(geometries);
+    }
   },
 
   async loadRoutes() {
@@ -338,7 +386,9 @@ const DeviceMap = {
 
   renderRoutes() {
     if (!this.map || !window.TMap) return;
-    const geometries = (this.showCableRoutes ? this.routes : [])
+    const zoom = Number(this.map.getZoom()) || 0;
+    const showRoutes = zoom >= 16 && !this.cableHiddenByUser;
+    const geometries = (showRoutes ? this.routes : [])
       .filter(route => Array.isArray(route.path) && route.path.length > 1)
       .map(route => ({
         id: route.id,
@@ -702,7 +752,6 @@ const DeviceMap = {
     };
     await DB.putCableRoute(saved);
     this.routes.push(saved);
-    this.showCableRoutes = true;
     this.tempLayer?.setGeometries([]);
     this.resetCableButton();
     this.render();
