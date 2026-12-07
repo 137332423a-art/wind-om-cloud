@@ -9,11 +9,16 @@ const DeviceMap = {
   markerLayer: null,
   routeLayer: null,
   tempLayer: null,
+  currentMarkerLayer: null,
+  accuracyLayer: null,
   routes: [],
+  currentLocation: null,
+  showCableRoutes: false,
   recording: null,
   watchId: null,
   bound: false,
   savedInteraction: null,
+  locationStorageKey: 'wind-om-current-location-v1',
 
   key() {
     return String(window.CLOUD_CONFIG?.tencentMapKey || '').trim();
@@ -25,6 +30,7 @@ const DeviceMap = {
       return;
     }
     if (!this.map) {
+      this.loadStoredLocation();
       await this.loadScript();
       this.createMap();
       this.bindUI();
@@ -32,6 +38,8 @@ const DeviceMap = {
     await this.loadRoutes();
     this.applyPermissions();
     this.render();
+    this.renderCurrentLocation();
+    this.autoRefreshLocation();
     setTimeout(() => this.map?.resize?.(), 80);
   },
 
@@ -60,6 +68,9 @@ const DeviceMap = {
   },
 
   defaultCenter() {
+    if (this.currentLocation) {
+      return { lat: this.currentLocation.lat, lng: this.currentLocation.lng };
+    }
     const located = this.locatedUnits();
     if (located.length) {
       return {
@@ -79,13 +90,26 @@ const DeviceMap = {
       if (this.recording) this.finishCableRecording();
       else this.openCableModal();
     };
+    document.getElementById('mapToggleCableBtn').onclick = () => {
+      this.showCableRoutes = !this.showCableRoutes;
+      this.renderRoutes();
+      this.updateCableToggle();
+    };
     document.getElementById('mapDeleteDeviceBtn').onclick = () => this.openDeleteDevice();
   },
 
   applyPermissions() {
     document.getElementById('mapAddLocationBtn')?.classList.remove('hidden');
     document.getElementById('mapRecordCableBtn')?.classList.remove('hidden');
+    this.updateCableToggle();
     document.getElementById('mapDeleteDeviceBtn')?.classList.toggle('hidden', !App.isAdmin());
+  },
+
+  updateCableToggle() {
+    const button = document.getElementById('mapToggleCableBtn');
+    if (!button) return;
+    button.classList.toggle('hidden', !this.routes.length);
+    button.textContent = this.showCableRoutes ? '隐藏电缆' : '显示电缆';
   },
 
   suspendInteraction() {
@@ -118,6 +142,130 @@ const DeviceMap = {
     this.map.setTouchZoomable(saved.touchZoomable);
     this.map.setRotatable(saved.rotatable);
     this.map.setPitchable(saved.pitchable);
+  },
+
+  loadStoredLocation() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.locationStorageKey) || 'null');
+      if (saved && Number.isFinite(Number(saved.lat)) && Number.isFinite(Number(saved.lng))) {
+        this.currentLocation = {
+          lat: Number(saved.lat),
+          lng: Number(saved.lng),
+          accuracy: Number(saved.accuracy || 0),
+          timestamp: saved.timestamp || ''
+        };
+      }
+    } catch (error) {
+      console.warn('读取上次位置失败', error);
+    }
+  },
+
+  saveStoredLocation() {
+    try {
+      localStorage.setItem(this.locationStorageKey, JSON.stringify(this.currentLocation));
+    } catch (error) {
+      console.warn('保存当前位置失败', error);
+    }
+  },
+
+  autoRefreshLocation() {
+    if (!navigator.permissions?.query) return;
+    navigator.permissions.query({ name: 'geolocation' })
+      .then(permission => {
+        if (permission.state === 'granted') return this.locateMe({ automatic: true });
+      })
+      .catch(() => {});
+  },
+
+  renderCurrentLocation() {
+    if (!this.map || !window.TMap) return;
+    const location = this.currentLocation;
+    if (!location) {
+      this.currentMarkerLayer?.setGeometries([]);
+      this.accuracyLayer?.setGeometries([]);
+      return;
+    }
+
+    const markerGeometries = [{
+      id: 'current-location',
+      styleId: 'me',
+      position: new TMap.LatLng(location.lat, location.lng)
+    }];
+    if (!this.currentMarkerLayer) {
+      this.currentMarkerLayer = new TMap.MultiMarker({
+        map: this.map,
+        styles: { me: this.markerStyle('我', '#1976d2') },
+        geometries: markerGeometries
+      });
+    } else {
+      this.currentMarkerLayer.setGeometries(markerGeometries);
+    }
+
+    const accuracy = Math.max(Number(location.accuracy) || 0, 5);
+    const circleGeometries = [{
+      id: 'current-accuracy',
+      styleId: 'accuracy',
+      center: new TMap.LatLng(location.lat, location.lng),
+      radius: accuracy
+    }];
+    if (!this.accuracyLayer) {
+      this.accuracyLayer = new TMap.MultiCircle({
+        map: this.map,
+        styles: {
+          accuracy: new TMap.CircleStyle({
+            color: 'rgba(25, 118, 210, 0.14)',
+            showBorder: true,
+            borderColor: 'rgba(25, 118, 210, 0.62)',
+            borderWidth: 1
+          })
+        },
+        geometries: circleGeometries
+      });
+    } else {
+      this.accuracyLayer.setGeometries(circleGeometries);
+    }
+    this.updateLocationStatus();
+  },
+
+  updateLocationStatus() {
+    if (!this.currentLocation || this.recording) return;
+    const accuracy = Math.round(Number(this.currentLocation.accuracy) || 0);
+    const age = this.relativeTime(this.currentLocation.timestamp);
+    const nearest = this.nearestUnit(this.currentLocation);
+    const nearestText = nearest
+      ? ` · 最近 ${nearest.unit.name} ${this.formatDistance(nearest.distance)}`
+      : '';
+    this.setStatus(`当前位置 ±${accuracy} 米${age ? ` · ${age}` : ''}${nearestText}`);
+  },
+
+  nearestUnit(point) {
+    let best = null;
+    for (const unit of this.locatedUnits()) {
+      const distance = this.distanceMeters(point, {
+        lat: Number(unit.latitude),
+        lng: Number(unit.longitude)
+      });
+      if (!best || distance < best.distance) best = { unit, distance };
+    }
+    return best;
+  },
+
+  relativeTime(timestamp) {
+    const time = Date.parse(timestamp || '');
+    if (!Number.isFinite(time)) return '';
+    const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
+    if (minutes < 1) return '刚刚定位';
+    if (minutes < 60) return `${minutes} 分钟前定位`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} 小时前定位`;
+    return `${Math.floor(hours / 24)} 天前定位`;
+  },
+
+  formatDistance(meters) {
+    if (!Number.isFinite(Number(meters))) return '未知距离';
+    const value = Number(meters);
+    if (value < 1000) return `${Math.round(value)} 米`;
+    return `${(value / 1000).toFixed(value < 10000 ? 1 : 0)} 公里`;
   },
 
   locatedUnits() {
@@ -190,7 +338,7 @@ const DeviceMap = {
 
   renderRoutes() {
     if (!this.map || !window.TMap) return;
-    const geometries = this.routes
+    const geometries = (this.showCableRoutes ? this.routes : [])
       .filter(route => Array.isArray(route.path) && route.path.length > 1)
       .map(route => ({
         id: route.id,
@@ -231,6 +379,7 @@ const DeviceMap = {
               this.routes = this.routes.filter(item => item.id !== route.id);
               App.closeModal();
               this.render();
+              this.updateCableToggle();
               this.setStatus('电缆路线已删除');
             } catch (error) {
               deleteCable.disabled = false;
@@ -294,17 +443,25 @@ const DeviceMap = {
     return { lat: lat + dLat, lng: lng + dLng };
   },
 
-  async locateMe() {
+  async locateMe(options = {}) {
     this.setStatus('正在获取高精度定位...');
     try {
       const position = await this.getCurrentPosition();
       const point = this.wgs84ToGcj02(position.coords.latitude, position.coords.longitude);
+      this.currentLocation = {
+        lat: point.lat,
+        lng: point.lng,
+        accuracy: Number(position.coords.accuracy) || 0,
+        timestamp: new Date().toISOString()
+      };
+      this.saveStoredLocation();
       this.map.setCenter(new TMap.LatLng(point.lat, point.lng));
       this.map.setZoom(17);
-      this.setStatus(`当前位置已更新，精度约 ±${Math.round(position.coords.accuracy)} 米`);
+      this.renderCurrentLocation();
       return { point, accuracy: position.coords.accuracy };
     } catch (error) {
-      this.setStatus('定位失败，请检查浏览器定位权限');
+      if (!options.automatic) this.setStatus('定位失败，请检查浏览器定位权限');
+      if (this.currentLocation) this.updateLocationStatus();
       throw error;
     }
   },
@@ -545,9 +702,11 @@ const DeviceMap = {
     };
     await DB.putCableRoute(saved);
     this.routes.push(saved);
+    this.showCableRoutes = true;
     this.tempLayer?.setGeometries([]);
     this.resetCableButton();
     this.render();
+    this.updateCableToggle();
     this.setStatus(`电缆走向已保存，长度约 ${saved.lengthM.toFixed(0)} 米`);
   },
 
@@ -580,12 +739,21 @@ const DeviceMap = {
 
   showUnit(unit) {
     const defects = App.defects.filter(defect => defect.unitId === unit.id);
+    const distance = this.currentLocation
+      ? this.distanceMeters(this.currentLocation, {
+          lat: Number(unit.latitude),
+          lng: Number(unit.longitude)
+        })
+      : null;
+    const distanceItem = distance == null
+      ? '<span>当前位置未定位</span>'
+      : `<span>距我直线 ${this.formatDistance(distance)}</span>`;
     const deleteButton = App.isAdmin()
       ? '<button class="btn danger" id="mapDeleteUnit">删除设备</button>'
       : '';
     App.modal(`<h3>${this.escape(unit.name)}</h3>
       <p>${this.escape(DEVICE_TYPES[unit.type]?.name || unit.type)} · ${this.escape(unit.farm || '')}</p>
-      <div class="dc-meta"><span>缺陷 ${defects.length} 项</span><span>定位精度 ±${Math.round(unit.locationAccuracy || 0)} 米</span></div>
+      <div class="dc-meta"><span>缺陷 ${defects.length} 项</span><span>设备定位精度 ±${Math.round(unit.locationAccuracy || 0)} 米</span>${distanceItem}</div>
       <div class="modal-actions">
         ${deleteButton}
         <button class="btn" onclick="App.closeModal()">关闭</button>
