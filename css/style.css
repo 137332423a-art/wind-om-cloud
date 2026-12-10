@@ -233,6 +233,10 @@ body.map-modal-open #deviceMap { pointer-events: none !important; }
 .auth-form label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
 .auth-form input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; font: inherit; font-size: 15px; background: #fff; }
 .auth-form input:focus { outline: 2px solid rgba(21,101,192,.18); border-color: var(--primary); }
+.password-field { position: relative; }
+.password-field input { padding-right: 64px; }
+.password-toggle { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); border: 0; border-radius: 5px; padding: 4px 7px; background: #edf2f7; color: #496174; font: inherit; font-size: 12px; cursor: pointer; }
+.password-toggle:hover { background: #dfe9f2; color: var(--primary); }
 .auth-submit { width: 100%; margin-top: 20px; padding: 10px 16px; font-size: 14px; }
 .auth-submit:disabled { opacity: .65; cursor: wait; }
 .auth-setup h2 { font-size: 17px; margin-bottom: 10px; }

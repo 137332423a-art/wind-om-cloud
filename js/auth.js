@@ -311,6 +311,17 @@ const Auth = {
   bindUI() {
     if (this._bound) return;
     this._bound = true;
+    const passwordInput = document.getElementById('authPassword');
+    const passwordToggle = document.getElementById('togglePasswordBtn');
+    if (passwordInput && passwordToggle) {
+      passwordToggle.onclick = () => {
+        const visible = passwordInput.type === 'text';
+        passwordInput.type = visible ? 'password' : 'text';
+        passwordToggle.textContent = visible ? '显示' : '隐藏';
+        passwordToggle.setAttribute('aria-pressed', String(!visible));
+        passwordInput.focus();
+      };
+    }
     document.getElementById('loginForm')?.addEventListener('submit', async event => {
       event.preventDefault();
       const button = document.getElementById('loginBtn');

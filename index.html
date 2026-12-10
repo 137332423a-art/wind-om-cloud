@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>睿源—数字化运维台账管理平台</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=1207c">
+<link rel="stylesheet" href="css/style.css?v=1210d">
 </head>
 <body>
 <div id="app">
@@ -260,7 +260,10 @@
       <label for="authEmail">登录邮箱</label>
       <input id="authEmail" type="email" autocomplete="username" required>
       <label for="authPassword">密码</label>
-      <input id="authPassword" type="password" autocomplete="current-password" required>
+      <div class="password-field">
+        <input id="authPassword" type="text" autocomplete="current-password" required>
+        <button id="togglePasswordBtn" class="password-toggle" type="button" aria-pressed="true">隐藏</button>
+      </div>
       <button id="loginBtn" class="btn primary auth-submit" type="submit">登录</button>
     </form>
 
@@ -282,7 +285,7 @@
 <script src="vendor/cloudbase.sdk.js"></script>
 <script src="js/cloud-config.js?v=1210a"></script>
 <script src="js/demo-db.js?v=1207a"></script>
-<script src="js/auth.js?v=1210b"></script>
+<script src="js/auth.js?v=1210d"></script>
 <script src="js/dict.js?v=1207a"></script>
 <script src="js/db.js?v=1210a"></script>
 <script src="js/cloudbase-db.js?v=1210b"></script>
