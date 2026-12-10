@@ -1,6 +1,6 @@
 # GitHub Pages 部署说明
 
-当前项目继续使用 Supabase 云数据库和云存储，只把网页文件发布到 GitHub Pages。
+当前项目使用腾讯云开发 CloudBase 的 PostgreSQL、身份认证和云存储，只把网页文件发布到 GitHub Pages。
 
 ## 部署范围
 
@@ -41,7 +41,7 @@ https://137332423a-art.github.io/wind-om-cloud/?demo=1
 ## 已验证的数据架构
 
 - 前端：GitHub Pages
-- 登录、数据库和照片：现有 Supabase 项目
+- 登录、数据库和照片：腾讯云开发 CloudBase
 - 本地电脑：部署后可以关机
 - 数据继续由 RLS 和主账号/从账号权限控制
 

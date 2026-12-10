@@ -3,14 +3,19 @@
  * 只保存 access_token / refresh_token，不保存用户密码。
  * ============================================================ */
 
-const AUTH_STORAGE_KEY = 'wind-om-cloud-session';
+const AUTH_STORAGE_KEY = 'wind-om-cloudbase-session';
 
 const Auth = {
   _bound: false,
+  _cloudbaseApp: null,
 
   config() {
     const cfg = window.CLOUD_CONFIG || {};
     return {
+      provider: cfg.provider || 'supabase',
+      envId: String(cfg.cloudbaseEnvId || ''),
+      region: String(cfg.cloudbaseRegion || 'ap-shanghai'),
+      accessKey: String(cfg.cloudbasePublishableKey || ''),
       url: String(cfg.supabaseUrl || '').replace(/\/+$/, ''),
       anonKey: String(cfg.supabaseAnonKey || ''),
       photoBucket: cfg.photoBucket || 'defect-photos'
@@ -20,6 +25,10 @@ const Auth = {
   configured() {
     if (window.DEMO_MODE) return true;
     const cfg = this.config();
+    if (cfg.provider === 'cloudbase') {
+      return !!cfg.envId && cfg.accessKey.length > 100 &&
+        typeof window.cloudbase?.init === 'function';
+    }
     const validUrl = /^https:\/\/.+/i.test(cfg.url) ||
       /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cfg.url);
     return validUrl && cfg.anonKey.length > 20 &&
@@ -43,6 +52,21 @@ const Auth = {
     }
   },
 
+  cloudbaseApp() {
+    if (!this._cloudbaseApp) {
+      if (typeof window.cloudbase?.init !== 'function') {
+        throw this._error('腾讯云开发 SDK 未加载', 'CONFIG_REQUIRED');
+      }
+      const cfg = this.config();
+      this._cloudbaseApp = window.cloudbase.init({
+        env: cfg.envId,
+        region: cfg.region,
+        accessKey: cfg.accessKey
+      });
+    }
+    return this._cloudbaseApp;
+  },
+
   _saveSession(result) {
     const session = {
       access_token: result.access_token,
@@ -59,8 +83,14 @@ const Auth = {
   },
 
   async login(email, password) {
-    if (!this.configured()) throw this._error('请先填写 Supabase 项目配置', 'CONFIG_REQUIRED');
+    if (!this.configured()) throw this._error('请先填写云端项目配置', 'CONFIG_REQUIRED');
     const cfg = this.config();
+    if (cfg.provider === 'cloudbase') {
+      const app = this.cloudbaseApp();
+      const { data, error } = await app.auth.signInWithPassword({ email, password });
+      if (error) throw this._error(this._authError(error), 'LOGIN_FAILED');
+      return this._saveCloudBaseSession(data);
+    }
     const response = await fetch(`${cfg.url}/auth/v1/token?grant_type=password`, {
       method: 'POST',
       headers: {
@@ -78,6 +108,15 @@ const Auth = {
     const old = this.session();
     if (!old || !old.refresh_token) throw this._error('登录已过期，请重新登录', 'AUTH_REQUIRED');
     const cfg = this.config();
+    if (cfg.provider === 'cloudbase') {
+      const app = this.cloudbaseApp();
+      const { data, error } = await app.auth.refreshSession();
+      if (error) {
+        this.clearSession();
+        throw this._error('登录已过期，请重新登录', 'AUTH_REQUIRED');
+      }
+      return this._saveCloudBaseSession(data);
+    }
     const response = await fetch(`${cfg.url}/auth/v1/token?grant_type=refresh_token`, {
       method: 'POST',
       headers: {
@@ -99,6 +138,38 @@ const Auth = {
     if (!this.configured()) throw this._error('请先配置云端项目地址和公开密钥', 'CONFIG_REQUIRED');
     let session = this.session();
     if (!session) throw this._error('请先登录', 'AUTH_REQUIRED');
+    if (this.config().provider === 'cloudbase') {
+      const app = this.cloudbaseApp();
+      const restored = await app.auth.getSession();
+      const sdkData = restored?.data || null;
+      const sdkSession = sdkData?.session || null;
+      if (sdkSession?.access_token) {
+        const user = sdkData?.user || sdkSession.user || session.user || null;
+        session = {
+          ...session,
+          access_token: sdkSession.access_token,
+          refresh_token: sdkSession.refresh_token || session.refresh_token || '',
+          expires_at: Number(sdkSession.expires_at || 0) * 1000 || session.expires_at,
+          user
+        };
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+        return session;
+      }
+      if (session.access_token && !String(session.access_token).startsWith('cloudbase:')) {
+        try {
+          await app.auth.setSession({
+            access_token: session.access_token,
+            refresh_token: session.refresh_token || ''
+          });
+          const restoredAgain = await app.auth.getSession();
+          if (restoredAgain?.data?.session?.access_token) return session;
+        } catch {
+          /* The SDK may already have restored the persisted session. */
+        }
+      }
+      this.clearSession();
+      throw this._error('登录已过期，请重新登录', 'AUTH_REQUIRED');
+    }
     if (!session.expires_at || session.expires_at <= Date.now()) {
       session = await this.refresh();
     }
@@ -108,6 +179,15 @@ const Auth = {
   async logout() {
     const session = this.session();
     const cfg = this.config();
+    if (cfg.provider === 'cloudbase') {
+      try {
+        await this.cloudbaseApp().auth.signOut();
+      } catch {
+        /* Local logout still succeeds when the network is unavailable. */
+      }
+      this.clearSession();
+      return;
+    }
     if (session && cfg.url) {
       try {
         await fetch(`${cfg.url}/auth/v1/logout`, {
@@ -155,6 +235,36 @@ const Auth = {
     }
     if (code === 'email_not_confirmed') return '账号邮箱尚未确认';
     return body.message || body.msg || body.error_description || body.error || '登录失败';
+  },
+
+  async _saveCloudBaseSession(data) {
+    const app = this.cloudbaseApp();
+    const value = data || {};
+    const nested = value.session || value;
+    let accessToken = nested.access_token || value.access_token || '';
+    let refreshToken = nested.refresh_token || value.refresh_token || '';
+    let user = nested.user || value.user || null;
+    try {
+      if (!accessToken) {
+        const token = await app.auth.getAccessToken();
+        accessToken = typeof token === 'string' ? token : (token?.accessToken || token?.access_token || '');
+      }
+      if (!user) {
+        const current = await app.auth.getCurrentUser();
+        user = current?.data?.user || current?.user || current?.data || null;
+      }
+    } catch {
+      /* Keep the SDK-managed login state when optional reads fail. */
+    }
+    const expiresIn = Number(nested.expires_in || value.expires_in || 3600);
+    const session = {
+      access_token: accessToken || 'cloudbase-sdk-session',
+      refresh_token: refreshToken,
+      expires_at: Date.now() + Math.max(60, expiresIn - 60) * 1000,
+      user
+    };
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+    return session;
   },
 
   _error(message, code) {

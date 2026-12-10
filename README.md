@@ -1,6 +1,6 @@
 # 睿源—数字化运维台账管理平台
 
-云端网页应用：风机 / 箱变（泰开、东盟两种厂家）/ 终端塔缺陷标准化录入、3D 部件级定位、设备地图、地埋电缆走向、单机台账、到期提醒、筛选导出。机组、缺陷、照片和电缆路线统一保存在 Supabase 云数据库与对象存储中，登录用户共享同一套数据。
+云端网页应用：风机 / 箱变（泰开、东盟两种厂家）/ 终端塔缺陷标准化录入、3D 部件级定位、设备地图、地埋电缆走向、单机台账、到期提醒、筛选导出。机组、缺陷、照片和电缆路线统一保存在腾讯云开发 CloudBase 的 PostgreSQL 与云存储中，登录用户共享同一套数据。
 
 ## 一、快速启动（Windows）
 
@@ -40,28 +40,30 @@ python -m http.server 8800
 ├─ 启动网站.bat       一键启动（Windows）
 ├─ css/style.css     样式
 ├─ js/
-│  ├─ cloud-config.js Supabase 项目地址与公开密钥
+│  ├─ cloud-config.js CloudBase 环境与客户端公开密钥
+│  ├─ cloudbase-db.js 腾讯云开发 PostgreSQL/云存储适配层
 │  ├─ auth.js        云端登录与会话管理
 │  ├─ dict.js        设备/部件/缺陷字典（4级下拉、箱变厂家）
-│  ├─ db.js          Supabase 云端数据层
+│  ├─ db.js          数据层入口与兼容映射
 │  ├─ device-map.js  腾讯地图、GPS 定位、设备位置与地埋电缆轨迹
 │  ├─ viewer3d.js    3D 引擎（Three.js 建模/定位/标记）
 │  └─ app.js         页面逻辑（驾驶舱/台账/录入/提醒/导出）
 ├─ cloud/
-│  ├─ install-all.sql 数据库客户端或 CLI 一次性建库
-│  └─ steps/         网页 SQL Editor 分段执行版（01 至 26）
-├─ vendor/           本地化依赖（three.min.js、xlsx.full.min.js），无需联网
+│  ├─ cloudbase-install.sql 腾讯云开发 PostgreSQL 建表与 RLS
+│  └─ steps/         历史 Supabase 迁移脚本
+├─ vendor/           本地化依赖（Three.js、XLSX、CloudBase Web SDK）
 └─ 验收截图/         当前版本的桌面端、3D 和移动端回归验证截图
 ```
 
 ## 四、云端配置（重要）
 
-1. 在 Supabase 创建项目，进入 **SQL Editor**，按编号依次执行 `cloud/steps/01` 至 `26` 的 SQL 文件，每个步骤执行一次。
-2. 在 **Authentication > Users** 中创建登录账号。内部系统默认关闭公开注册。
-3. 在 **Project Settings > API** 中找到 `Project URL` 和 `anon public key`，填入 `js/cloud-config.js`。
-4. 双击 `启动网站.bat`，使用刚才创建的邮箱和密码登录。
+1. 创建腾讯云开发 CloudBase 环境，启用 PostgreSQL。
+2. 在 CloudBase 的 PostgreSQL SQL 编辑器中执行 `cloud/cloudbase-install.sql`。
+3. 在“身份认证 > 登录方式”中开启用户名密码登录，并在“用户管理”中创建邮箱账号。
+4. 在环境 API Key 页面生成客户端 Publishable Key，把环境 ID、地域和 Publishable Key 填入 `js/cloud-config.js`。
+5. 双击 `启动网站.bat`，使用创建的邮箱和密码登录。
 
-不要将 `service_role` 或数据库密码写入网页文件。网页只使用公开的 `anon key`，由 Supabase Row Level Security 控制访问。
+不要把服务端 API Key、SecretId 或 SecretKey 写入网页。浏览器只使用可公开的 Publishable Key，权限由 PostgreSQL RLS 控制。
 
 ## 五、多人访问与部署
 
@@ -73,10 +75,10 @@ python -m http.server 8800
 
 ## 六、数据说明
 
-- 机组、缺陷、处理记录保存在 Supabase PostgreSQL。
-- 现场照片保存在 Supabase Storage 私有桶，访问时使用登录令牌。
+- 机组、缺陷、处理记录保存在 CloudBase PostgreSQL。
+- 现场照片保存在 CloudBase 私有存储桶 `defect-photos`，访问时使用登录令牌。
 - 设备经纬度保存在 `units`，地埋电缆轨迹保存在 `cable_routes`。
-- 云端配置无误但查询报权限错误时，优先检查 `cloud/steps` 的 26 个文件是否全部执行及登录账号是否已确认。
+- 云端配置无误但查询报权限错误时，优先检查 `cloud/cloudbase-install.sql` 是否完整执行、登录方式是否开启以及账号邮箱是否正确。
 - 如需按风场、班组或角色限制数据，需要继续扩展 RLS 权限策略。
 
 ## 七、二次修改提示
@@ -106,4 +108,4 @@ https://137332423a-art.github.io/wind-om-cloud/?demo=1
 - 10 台模拟箱变
 - 模拟风场：`演示风场`
 
-练习数据只保存在当前浏览器 IndexedDB，不会写入正式 Supabase，也不会影响真实台账。页面顶部提供“重置练习数据”按钮。换浏览器或清除浏览器数据后会重新生成。
+练习数据只保存在当前浏览器 IndexedDB，不会写入正式 CloudBase，也不会影响真实台账。页面顶部提供“重置练习数据”按钮。换浏览器或清除浏览器数据后会重新生成。

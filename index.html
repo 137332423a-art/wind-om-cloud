@@ -252,8 +252,8 @@
 
     <div id="authSetup" class="auth-setup hidden">
       <h2>需要连接云数据库</h2>
-      <p>请先在 Supabase 创建项目并依次执行 <code>cloud/steps</code> 中的 26 个 SQL 文件，然后把项目地址和公开密钥填入 <code>js/cloud-config.js</code>。</p>
-      <p class="auth-note">管理员密钥不要写入网页文件。</p>
+      <p>请先创建腾讯云开发 CloudBase 环境，执行 <code>cloud/cloudbase-install.sql</code>，再把环境 ID、地域和客户端 Publishable Key 填入 <code>js/cloud-config.js</code>。</p>
+      <p class="auth-note">服务端 API Key、SecretId 和 SecretKey 不要写入网页文件。</p>
     </div>
 
     <form id="loginForm" class="auth-form hidden">
@@ -279,13 +279,15 @@
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/cloud-config.js?v=1110c"></script>
+<script src="vendor/cloudbase.sdk.js"></script>
+<script src="js/cloud-config.js?v=1210a"></script>
 <script src="js/demo-db.js?v=1207a"></script>
-<script src="js/auth.js?v=1207a"></script>
+<script src="js/auth.js?v=1210b"></script>
 <script src="js/dict.js?v=1207a"></script>
-<script src="js/db.js?v=1207b"></script>
+<script src="js/db.js?v=1210a"></script>
+<script src="js/cloudbase-db.js?v=1210b"></script>
 <script src="js/viewer3d.js?v=1207a"></script>
-<script src="js/app.js?v=1207b"></script>
+<script src="js/app.js?v=1210a"></script>
 <script src="js/device-map.js?v=1207g"></script>
 </body>
 </html>

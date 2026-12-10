@@ -423,4 +423,4 @@ const CloudDB = {
   }
 };
 
-const DB = window.DEMO_MODE ? DemoDB : CloudDB;
+let DB = window.DEMO_MODE ? DemoDB : CloudDB;

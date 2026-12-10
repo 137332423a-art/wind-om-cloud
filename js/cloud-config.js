@@ -1,11 +1,14 @@
-/* Supabase project configuration.
- * Only the Project URL and public anon key belong here.
- * Never put the service_role secret in front-end files.
- */
+/* Public cloud configuration. Never put service secrets in front-end files. */
 window.CLOUD_CONFIG = {
-  supabaseUrl: 'https://xswcdfmngjqfrsvvlvgp.supabase.co',
-  supabaseAnonKey: 'sb_publishable_07BzXa3U3sxOl_7-9VLW7w_COTY8M5j',
+  provider: 'cloudbase',
+  cloudbaseEnvId: 'ruiyuan-ops-d4gpjz0657535b9c8',
+  cloudbaseRegion: 'ap-shanghai',
+  cloudbasePublishableKey: 'eyJhbGciOiJSUzI1NiIsImtpZCI6ImJhNDdmOTU5LWJjMTktNGRiZC1iMGI2LTBjOTgzOTg2NmFiOSJ9.eyJpc3MiOiJodHRwczovL3J1aXl1YW4tb3BzLWQ0Z3BqejA2NTc1MzViOWM4LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJydWl5dWFuLW9wcy1kNGdwanowNjU3NTM1YjljOCIsImV4cCI6NDEwMDU4OTMyMSwiaWF0IjoxNzk2OTA2MTIxLCJub25jZSI6Ik13cnQxc2FoUUxTM05tZkg4VnpJMWciLCJhdF9oYXNoIjoiTXdydDFzYWhRTFMzTm1mSDhWekkxZyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJydWl5dWFuLW9wcy1kNGdwanowNjU3NTM1YjljOCIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.JJf5H6DN6DOnnhZagSCsYXZBb-G8r75QjF9T-DNCiDNWEd7AaGj7DjSNnkVIP5onElNeeVwujnKPHwJvPW-6Qhy7S2sGZ6xsvfVXDaM0PKQCtasVpyUS-sxOjzs0UoFlQJRyKbnCbN6Ok5M1KQjOOdLxMr_ZNWo0xw5gModYOpLcK1axesV4u-YArnpNicI3EWz1ESVYrf7vph4k8Z2wyc0leQZyHqBVp1MZlfvzKVPqFqABhYdon5QkU3vl4q_59HmnYeUtCr8_BUZPIwADM6wm3sHIlDnc9-tr55rI2v1vJhoRK_IWHz1vscXta8BzmEUdapwRzsUCzhUvm3-tgQ',
   photoBucket: 'defect-photos',
   adminEmails: ['1373324231@qq.com'],
-  tencentMapKey: 'MUMBZ-62QK7-MBDXY-H6BI3-RERUV-5YBO4'
+  tencentMapKey: 'MUMBZ-62QK7-MBDXY-H6BI3-RERUV-5YBO4',
+
+  /* Legacy Supabase fallback, only used if provider is switched back. */
+  supabaseUrl: 'https://xswcdfmngjqfrsvvlvgp.supabase.co',
+  supabaseAnonKey: 'sb_publishable_07BzXa3U3sxOl_7-9VLW7w_COTY8M5j',
 };
