@@ -39,22 +39,14 @@ const DEVICE_TYPES = {
       /* ---- 机舱传动链 ---- */
       { id: 'main_bearing', name: '主轴轴承/轴承座', cats: ['轴承异响', '轴承温度高', '润滑不良/漏油', '轴承座螺栓松动', '密封失效', '其他'] },
       { id: 'main_shaft', name: '主轴',             cats: ['主轴探伤裂纹', '主轴表面损伤', '主轴裂纹', '连接面锈蚀', '其他'] },
-      { id: 'gearbox',    name: '齿轮箱',          cats: ['箱体渗油', '油位异常', '油温高', '齿面点蚀/断齿', '滤芯堵塞报警', '油泵电机故障', '弹性支撑老化', '其他'] },
+      { id: 'gearbox',    name: '齿轮箱',          cats: ['箱体渗油', '油位异常', '油温高', '滤芯堵塞报警', '油泵电机故障', '弹性支撑老化', '其他'] },
       { id: 'low_speed_shaft_seal', name: '齿轮箱低速轴/密封', cats: ['低速轴密封渗油', '密封磨损', '低速轴表面损伤', '连接螺栓松动', '其他'] },
-      { id: 'gearbox_bearing', name: '齿轮箱滚动轴承', cats: ['轴承异响', '轴承温度高', '滚道点蚀/剥落', '润滑不良', '其他'] },
-      { id: 'planet_stage',  name: '行星级/行星架',   cats: ['行星架裂纹', '行星轮磨损', '太阳轮点蚀/断齿', '内齿圈磨损', '行星销轴松动', '其他'] },
-      { id: 'parallel_gears', name: '平行轴斜齿轮',   cats: ['齿面点蚀', '齿面胶合/划伤', '断齿', '啮合异响', '润滑不良', '其他'] },
       { id: 'gearbox_torque_arm', name: '齿轮箱扭力臂', cats: ['扭力臂裂纹', '弹性支撑老化', '连接销磨损', '螺栓松动', '其他'] },
-      { id: 'high_speed_shaft', name: '齿轮箱高速输出轴', cats: ['高速轴磨损', '高速轴密封渗油', '轴颈损伤', '连接松动', '其他'] },
       { id: 'gearbox_lube', name: '齿轮箱润滑站',   cats: ['润滑泵故障', '油压异常', '滤芯堵塞', '管路渗油', '油温传感器异常', '其他'] },
       { id: 'high_speed_brake', name: '高速轴制动器', cats: ['刹车片磨损超限', '刹车盘裂纹/划痕', '制动器渗油', '制动压力不足', '护罩松动', '其他'] },
       { id: 'coupling',   name: '高速轴联轴器',      cats: ['联轴器对中超差', '弹性元件老化/破损', '连接螺栓松动', '护罩松动', '其他'] },
       { id: 'generator',  name: '发电机',          cats: ['轴承温度高', '运行异响', '绝缘/接地报警', '冷却风扇故障', '其他'] },
-      { id: 'generator_bearing', name: '发电机端部轴承', cats: ['轴承温度高', '轴承异响', '润滑脂不足/变质', '轴承密封失效', '其他'] },
-      { id: 'generator_stator', name: '发电机定子',   cats: ['定子绕组过热', '绝缘电阻偏低', '定子铁芯松动', '绕组端部绑扎松动', '局放异常', '其他'] },
-      { id: 'generator_rotor', name: '发电机转子',    cats: ['转子绕组过热', '转子绝缘异常', '转子铁芯松动', '转子不平衡', '其他'] },
       { id: 'generator_terminal_box', name: '发电机接线盒', cats: ['接线端子发热', '接线松动', '盒内受潮', '密封失效', '其他'] },
-      { id: 'generator_rotor_leads', name: '转子引出线', cats: ['引出线绝缘破损', '引出线过热', '固定松动', '接线端子烧蚀', '其他'] },
       { id: 'slip_ring',  name: '滑环/碳刷',        cats: ['滑环碳刷磨损', '滑环表面烧蚀', '碳刷跳动/打火', '刷架松动', '其他'] },
       { id: 'hydraulic',  name: '液压站',          cats: ['液压站渗油', '系统压力异常', '油泵电机故障', '蓄能器压力不足', '其他'] },
       { id: 'nacelle_cab',name: '机舱控制柜',       cats: ['端子排发热', 'PLC/模块报警', '柜内凝露/进水', '柜门密封失效', '其他'] },
@@ -147,11 +139,24 @@ function uid() {
       });
 }
 function todayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+const LEGACY_PART_NAMES = {
+  gearbox_bearing: '齿轮箱滚动轴承',
+  planet_stage: '行星级/行星架',
+  parallel_gears: '平行轴斜齿轮',
+  high_speed_shaft: '齿轮箱高速输出轴',
+  generator_bearing: '发电机端部轴承',
+  generator_stator: '发电机定子',
+  generator_rotor: '发电机转子',
+  generator_rotor_leads: '转子引出线'
+};
 function getPart(type, partId) {
   const t = DEVICE_TYPES[type]; if (!t) return null;
   return t.parts.find(p => p.id === partId) || null;
 }
-function partName(type, partId) { const p = getPart(type, partId); return p ? p.name : (partId || '—'); }
+function partName(type, partId) {
+  const p = getPart(type, partId);
+  return p ? p.name : (LEGACY_PART_NAMES[partId] || partId || '—');
+}
 /* 机组健康度：取未闭环缺陷中最高等级；无未闭环 → 良好(绿) */
 function unitHealth(defects) {
   let max = 0;

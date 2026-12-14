@@ -128,7 +128,8 @@ class Viewer3D {
       ? ANCHORS.transformer_dm
       : (ANCHORS[this.modelType] || {});
     this.markers = [];
-    this.shellMeshes = [];   // 可透视的外壳网格
+    this.shellMeshes = [];   // 机舱等整体可透视外壳
+    this.componentShells = { gearbox: [], generator: [], hub: [] };
     this.onMarkerClick = null;
     this._disposed = false;
 
@@ -156,18 +157,28 @@ class Viewer3D {
     /* 地面与网格 */
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(90, 48),
-      new THREE.MeshLambertMaterial({ color: 0xdbe7d8 })
+      new THREE.MeshLambertMaterial({ color: this.modelType === 'turbine' ? 0x071827 : 0xdbe7d8 })
     );
     ground.rotation.x = -Math.PI / 2;
     this.scene.add(ground);
-    const grid = new THREE.GridHelper(140, 28, 0xb9c9b6, 0xcdd9ca);
+    const grid = new THREE.GridHelper(
+      140,
+      28,
+      this.modelType === 'turbine' ? 0x1d7fa0 : 0xb9c9b6,
+      this.modelType === 'turbine' ? 0x123c54 : 0xcdd9ca
+    );
     grid.position.y = 0.015;
     grid.material.transparent = true; grid.material.opacity = 0.45;
     this.scene.add(grid);
     // 接地软阴影
     const shadow = new THREE.Mesh(
       new THREE.CircleGeometry(modelType === 'turbine' ? 26 : 12, 32),
-      new THREE.MeshBasicMaterial({ color: 0x5c6b5a, transparent: true, opacity: 0.07, depthWrite: false })
+      new THREE.MeshBasicMaterial({
+        color: this.modelType === 'turbine' ? 0x2fd4ff : 0x5c6b5a,
+        transparent: true,
+        opacity: this.modelType === 'turbine' ? 0.1 : 0.07,
+        depthWrite: false
+      })
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.03;
@@ -223,9 +234,9 @@ class Viewer3D {
     cv.width = 8; cv.height = 256;
     const ctx = cv.getContext('2d');
     const grd = ctx.createLinearGradient(0, 0, 0, 256);
-    grd.addColorStop(0, '#c3ddf2');
-    grd.addColorStop(0.55, '#e4eff8');
-    grd.addColorStop(1, '#f2f7f4');
+    grd.addColorStop(0, this.modelType === 'turbine' ? '#020b18' : '#c3ddf2');
+    grd.addColorStop(0.55, this.modelType === 'turbine' ? '#082944' : '#e4eff8');
+    grd.addColorStop(1, this.modelType === 'turbine' ? '#0d3c55' : '#f2f7f4');
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, 8, 256);
     const tex = new THREE.CanvasTexture(cv);
@@ -504,11 +515,13 @@ class Viewer3D {
     const yawBed = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.3, 3.9), yawSteel);
     yawBed.position.set(0, 60.35, 0.2); g.add(yawBed);
 
-    /* ---- 机舱外壳（可透视） ---- */
-    const nac = new THREE.Mesh(new THREE.BoxGeometry(10.5, 4.4, 4.4), steel.clone());
+    /* ---- 机舱外壳（流线椭球，透视时显示青色三角线框） ---- */
+    const nac = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 20), steel.clone());
+    nac.scale.set(5.85, 2.3, 2.3);
     nac.position.set(1, 62.5, 0); g.add(nac); this.shellMeshes.push(nac);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.2, 3.2), steelDark);
-    tail.position.set(-4.6, 62.5, 0); g.add(tail);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 1.05, 1.25, 24), steelDark.clone());
+    tail.rotation.z = Math.PI / 2;
+    tail.position.set(-4.75, 62.5, 0); g.add(tail); this.shellMeshes.push(tail);
     const avLight = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8),
       new THREE.MeshBasicMaterial({ color: 0xff1744 }));
     avLight.position.set(-4.8, 65.2, 0); g.add(avLight);
@@ -565,10 +578,10 @@ class Viewer3D {
     const gbHousingBoxMat = gearMat.clone();
     const gb = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 2.6, 16), gbHousingMat);
     gb.rotation.z = Math.PI / 2; gb.position.set(2.6, 62.2, 0); g.add(gb);
-    this.shellMeshes.push(gb);
+    this.componentShells.gearbox.push(gb);
     const gbBox = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.5, 2.1), gbHousingBoxMat);
     gbBox.position.set(2.6, 61.15, 0); g.add(gbBox);
-    this.shellMeshes.push(gbBox);
+    this.componentShells.gearbox.push(gbBox);
     [-0.55, 0, 0.55].forEach(dx => {
       const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.9, 2.5),
         new THREE.MeshPhongMaterial({ color: 0x4f718b }));
@@ -614,7 +627,7 @@ class Viewer3D {
     const genHousingMat = genMat.clone();
     const gen = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.6, 16), genHousingMat);
     gen.rotation.z = Math.PI / 2; gen.position.set(-1.8, 62.2, 0); g.add(gen);
-    this.shellMeshes.push(gen);
+    this.componentShells.generator.push(gen);
     const genFin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 1.6), genMat);
     genFin.position.set(-1.8, 63.5, 0); g.add(genFin);
     // 发电机剖面：定子、转子、端部轴承、接线盒和转子引出线
@@ -768,7 +781,7 @@ class Viewer3D {
     );
     hub.rotation.z = -Math.PI / 2;
     this.rotor.add(hub);
-    this.shellMeshes.push(hub);
+    this.componentShells.hub.push(hub);
     const hubRim = new THREE.Mesh(new THREE.TorusGeometry(1.78, 0.1, 8, 32),
       new THREE.MeshPhongMaterial({ color: 0xcbd4da, shininess: 42 }));
     hubRim.rotation.y = Math.PI / 2;
@@ -1813,14 +1826,63 @@ class Viewer3D {
   }
 
   /* ==================== 外壳透视 ==================== */
+  _setMeshGhost(mesh, on) {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of materials) {
+      if (!mat) continue;
+      const original = mat.userData.ghostOriginal;
+      if (on && !original) {
+        mat.userData.ghostOriginal = {
+          color: mat.color ? mat.color.getHex() : null,
+          emissive: mat.emissive ? mat.emissive.getHex() : null,
+          opacity: mat.opacity,
+          transparent: mat.transparent,
+          depthWrite: mat.depthWrite,
+          side: mat.side,
+          wireframe: mat.wireframe
+        };
+      }
+
+      if (this.modelType === 'turbine') {
+        if (on) {
+          mat.color?.setHex(0x4ddcff);
+          mat.emissive?.setHex(0x0b536c);
+          mat.transparent = true;
+          mat.opacity = 0.52;
+          mat.depthWrite = false;
+          mat.side = THREE.DoubleSide;
+          mat.wireframe = true;
+        } else if (original) {
+          if (original.color !== null) mat.color?.setHex(original.color);
+          if (original.emissive !== null) mat.emissive?.setHex(original.emissive);
+          mat.transparent = original.transparent;
+          mat.opacity = original.opacity;
+          mat.depthWrite = original.depthWrite;
+          mat.side = original.side;
+          mat.wireframe = original.wireframe;
+          delete mat.userData.ghostOriginal;
+        }
+      } else {
+        mat.transparent = on;
+        mat.opacity = on ? 0.12 : 1;
+        mat.depthWrite = !on;
+        mat.side = on ? THREE.DoubleSide : THREE.FrontSide;
+        if (!on) delete mat.userData.ghostOriginal;
+      }
+      mat.needsUpdate = true;
+    }
+  }
+
+  setComponentSection(name, on) {
+    const meshes = this.componentShells?.[name] || [];
+    for (const mesh of meshes) this._setMeshGhost(mesh, on);
+  }
+
   setGhost(on) {
     this._ghost = on;
-    for (const m of this.shellMeshes) {
-      m.material.transparent = on;
-      m.material.opacity = on ? 0.12 : 1;
-      m.material.depthWrite = !on;
-      m.material.side = on ? THREE.DoubleSide : THREE.FrontSide;
-      m.material.needsUpdate = true;
+    for (const m of this.shellMeshes) this._setMeshGhost(m, on);
+    if (!on) {
+      for (const name of Object.keys(this.componentShells || {})) this.setComponentSection(name, false);
     }
     if (this._numTag) this._numTag.visible = !on;
   }
@@ -1906,6 +1968,14 @@ class Viewer3D {
       const gt = document.getElementById('ghostToggle');
       if (gt) gt.checked = true;
     }
+    if (this.modelType === 'turbine') {
+      const section = HUB_PARTS.includes(partId) ? 'hub'
+        : (GEARBOX_PARTS.includes(partId) ? 'gearbox'
+          : (GENERATOR_PARTS.includes(partId) ? 'generator' : null));
+      for (const name of Object.keys(this.componentShells || {})) {
+        this.setComponentSection(name, name === section);
+      }
+    }
     // 高亮光晕
     this._showHalo(a);
   }
@@ -1917,6 +1987,7 @@ class Viewer3D {
     this._sph.phi = 0.92;
     this._sph.theta = 0.95;
     this.setGhost(true);
+    for (const name of Object.keys(this.componentShells || {})) this.setComponentSection(name, false);
     const gt = document.getElementById('ghostToggle');
     if (gt) gt.checked = true;
   }
