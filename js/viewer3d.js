@@ -18,18 +18,37 @@
 const ANCHORS = {
   turbine: {
     blade:      [ 8, 72,  3],
+    blade_root: [ 8.0, 64.1, 1.0],
+    pitch_bearing:[8.1, 63.4, 0.9],
+    pitch_drive:[ 8.4, 62.0, 1.15],
+    pitch_control:[7.4, 62.4, -1.0],
+    hub_slip_ring:[7.0, 62.5, 0],
+    backup_power:[7.7, 61.7, -0.9],
+    hub_lock:   [ 7.2, 63.1, 0.7],
     hub:        [ 9.6, 62.5, 0],
     main_bearing:[4.6, 62.2, 0.8],
     main_shaft: [ 5.6, 62.2, 0],
     gearbox:    [ 2.6, 62.2, 0],
+    low_speed_shaft_seal:[4.0, 62.2, 0.7],
+    gearbox_bearing:[3.6, 62.2, 0.85],
+    planet_stage:[2.8, 62.2, 1.2],
+    parallel_gears:[2.0, 61.55, 0.8],
+    gearbox_torque_arm:[3.55, 60.7, -1.25],
+    high_speed_shaft:[1.15, 62.2, 0],
     gearbox_lube:[2.6, 60.9, 1.7],
     high_speed_brake:[0.35, 62.2, 0.7],
     coupling:   [ 0.8, 62.2, 0],
     generator:  [-1.8, 62.2, 0],
+    generator_bearing:[-2.9, 62.2, 0.7],
+    generator_stator:[-1.8, 62.2, 1.05],
+    generator_rotor:[-1.8, 62.2, 0.55],
+    generator_terminal_box:[-1.85, 61.3, 1.15],
+    generator_rotor_leads:[-2.55, 61.3, 1.1],
     slip_ring:  [-3.15, 62.2, 0],
     hydraulic:  [ 0.2, 60.4, 1.6],
     nacelle_cab:[ 2.2, 60.6, -1.7],
     cooling:    [-2.4, 65.6, 0],
+    nacelle_crane:[0.6, 64.2, 1.15],
     anemometer: [-3.7, 66.0, 0],
     yaw_motor:  [ 1.15, 60.2, 1.15],
     yaw_reducer:[ 0.78, 59.9, 1.55],
@@ -494,24 +513,134 @@ class Viewer3D {
       new THREE.MeshBasicMaterial({ color: 0xff1744 }));
     avLight.position.set(-4.8, 65.2, 0); g.add(avLight);
 
+    /* ---- 机舱底座纵梁与横梁 ---- */
+    const bedMat = new THREE.MeshPhongMaterial({ color: 0x7f8d96, shininess: 26 });
+    [-1.65, 1.65].forEach(z => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.24, 0.24), bedMat);
+      rail.position.set(0.2, 60.12, z); g.add(rail);
+    });
+    [-3.2, -1.5, 0.3, 2.1, 3.9].forEach(x => {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 3.5), bedMat);
+      beam.position.set(x, 60.12, 0); g.add(beam);
+    });
+
+    /* ---- 机舱起重设备：吊轨、滑车、钢丝绳和吊钩 ---- */
+    const craneMat = new THREE.MeshPhongMaterial({ color: 0xd7a91d, shininess: 36 });
+    const craneRail = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.16, 0.22), craneMat);
+    craneRail.position.set(0.2, 64.72, 1.15); g.add(craneRail);
+    [-3.4, 3.7].forEach(x => {
+      const stop = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.3), steelDark);
+      stop.position.set(x, 64.62, 1.15); g.add(stop);
+    });
+    const trolley = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.3, 0.48),
+      new THREE.MeshPhongMaterial({ color: 0x3c4a54 }));
+    trolley.position.set(0.65, 64.5, 1.15); g.add(trolley);
+    const craneCable = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.25, 7), steelDark);
+    craneCable.position.set(0.65, 63.76, 1.15); g.add(craneCable);
+    const hookBlock = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.16), craneMat);
+    hookBlock.position.set(0.65, 63.05, 1.15); g.add(hookBlock);
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.035, 7, 14, Math.PI * 1.55), steelDark);
+    hook.position.set(0.65, 62.82, 1.15);
+    hook.rotation.x = Math.PI / 2; g.add(hook);
+    const craneControl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.32, 0.12),
+      new THREE.MeshPhongMaterial({ color: 0xe7b81e }));
+    craneControl.position.set(1.05, 64.15, 1.22); g.add(craneControl);
+
     /* ---- 机舱内部传动链（前 → 后） ---- */
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 3.6, 14), innerMat);
     shaft.rotation.z = Math.PI / 2; shaft.position.set(5.6, 62.2, 0); g.add(shaft);
     const bearing = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.1, 14), gearMat);
     bearing.rotation.z = Math.PI / 2; bearing.position.set(4.6, 62.2, 0); g.add(bearing);
-    const gb = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 2.6, 16), gearMat);
+    const bearingFlange = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.1, 7, 24), steelDark);
+    bearingFlange.rotation.y = Math.PI / 2; bearingFlange.position.set(4.08, 62.2, 0); g.add(bearingFlange);
+    const bearingCap = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.28, 14), steelDark);
+    bearingCap.rotation.z = Math.PI / 2; bearingCap.position.set(4.0, 62.2, 0); g.add(bearingCap);
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 7), steelDark);
+      bolt.rotation.z = Math.PI / 2;
+      bolt.position.set(4.0, 62.2 + Math.cos(a) * 0.88, Math.sin(a) * 0.88); g.add(bolt);
+    }
+    const gbHousingMat = gearMat.clone();
+    const gbHousingBoxMat = gearMat.clone();
+    const gb = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 2.6, 16), gbHousingMat);
     gb.rotation.z = Math.PI / 2; gb.position.set(2.6, 62.2, 0); g.add(gb);
-    const gbBox = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.5, 2.1), gearMat);
+    this.shellMeshes.push(gb);
+    const gbBox = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.5, 2.1), gbHousingBoxMat);
     gbBox.position.set(2.6, 61.15, 0); g.add(gbBox);
+    this.shellMeshes.push(gbBox);
+    [-0.55, 0, 0.55].forEach(dx => {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.9, 2.5),
+        new THREE.MeshPhongMaterial({ color: 0x4f718b }));
+      rib.position.set(2.6 + dx, 62.0, 0); g.add(rib);
+    });
+
+    // 齿轮箱剖面：低速轴、行星级、平行轴齿轮和高速轴
+    const gearSteel = new THREE.MeshPhongMaterial({ color: 0xb7c2ca, shininess: 80 });
+    const gearCopper = new THREE.MeshPhongMaterial({ color: 0xb36b35, shininess: 55 });
+    const lowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.44, 1.0, 16), gearSteel);
+    lowShaft.rotation.z = Math.PI / 2; lowShaft.position.set(3.75, 62.2, 0); g.add(lowShaft);
+    const lowSeal = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.075, 8, 22), steelDark);
+    lowSeal.rotation.y = Math.PI / 2; lowSeal.position.set(4.02, 62.2, 0); g.add(lowSeal);
+    const ringGear = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.09, 8, 32), gearSteel);
+    ringGear.rotation.y = Math.PI / 2; ringGear.position.set(2.72, 62.2, 0); g.add(ringGear);
+    const carrier = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.18, 18), gearSteel);
+    carrier.rotation.z = Math.PI / 2; carrier.position.set(2.66, 62.2, 0); g.add(carrier);
+    const sunGear = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.28, 16), gearCopper);
+    sunGear.rotation.z = Math.PI / 2; sunGear.position.set(2.4, 62.2, 0); g.add(sunGear);
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI * 2 / 3 + Math.PI / 6;
+      const planet = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.22, 16), gearSteel);
+      planet.rotation.z = Math.PI / 2;
+      planet.position.set(2.6, 62.2 + Math.cos(a) * 0.54, Math.sin(a) * 0.54); g.add(planet);
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.45, 10), steelDark);
+      pin.rotation.z = Math.PI / 2;
+      pin.position.copy(planet.position); g.add(pin);
+    }
+    [[1.88, 61.72, 0.35, 0.42], [1.65, 61.3, 0.28, 0.34]].forEach(([x, y, r, len]) => {
+      const gear = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 18), gearSteel);
+      gear.rotation.z = Math.PI / 2; gear.position.set(x, y, 0); g.add(gear);
+    });
+    const highShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.9, 12), gearSteel);
+    highShaft.rotation.z = Math.PI / 2; highShaft.position.set(1.2, 62.2, 0); g.add(highShaft);
+    const torqueArm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.34, 0.42),
+      new THREE.MeshPhongMaterial({ color: 0x526f86 }));
+    torqueArm.position.set(3.55, 60.72, -1.25); g.add(torqueArm);
     const cpl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.9, 12), innerMat);
     cpl.rotation.z = Math.PI / 2; cpl.position.set(0.9, 62.2, 0); g.add(cpl);
     const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.22, 16),
       new THREE.MeshPhongMaterial({ color: 0xb3534a }));
     brake.rotation.z = Math.PI / 2; brake.position.set(0.35, 62.2, 0); g.add(brake);
-    const gen = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.6, 16), genMat);
+    const genHousingMat = genMat.clone();
+    const gen = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.6, 16), genHousingMat);
     gen.rotation.z = Math.PI / 2; gen.position.set(-1.8, 62.2, 0); g.add(gen);
+    this.shellMeshes.push(gen);
     const genFin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 1.6), genMat);
     genFin.position.set(-1.8, 63.5, 0); g.add(genFin);
+    // 发电机剖面：定子、转子、端部轴承、接线盒和转子引出线
+    const statorCore = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 1.9, 20, 1, true),
+      new THREE.MeshPhongMaterial({ color: 0x73808a, side: THREE.DoubleSide, shininess: 28 }));
+    statorCore.rotation.z = Math.PI / 2; statorCore.position.set(-1.8, 62.2, 0); g.add(statorCore);
+    [-0.72, 0, 0.72].forEach(dx => {
+      const winding = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.09, 7, 24),
+        new THREE.MeshPhongMaterial({ color: 0xb86d35, shininess: 60 }));
+      winding.rotation.y = Math.PI / 2; winding.position.set(-1.8 + dx, 62.2, 0); g.add(winding);
+    });
+    const rotorCore = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 2.15, 18),
+      new THREE.MeshPhongMaterial({ color: 0x596873, shininess: 66 }));
+    rotorCore.rotation.z = Math.PI / 2; rotorCore.position.set(-1.8, 62.2, 0); g.add(rotorCore);
+    [-0.96, 0.96].forEach(dx => {
+      const bearing = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.1, 8, 20), steelDark);
+      bearing.rotation.y = Math.PI / 2; bearing.position.set(-1.8 + dx, 62.2, 0); g.add(bearing);
+    });
+    const terminalBox = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.34),
+      new THREE.MeshPhongMaterial({ color: 0x9ba8b0, shininess: 22 }));
+    terminalBox.position.set(-1.85, 61.25, 1.08); g.add(terminalBox);
+    [-0.16, 0, 0.16].forEach(dy => {
+      const lead = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.78, 8),
+        new THREE.MeshPhongMaterial({ color: 0xc56b32, shininess: 48 }));
+      lead.position.set(-2.45, 61.25 + dy, 1.08); g.add(lead);
+    });
     // 发电机尾部滑环与碳刷
     [-3.16, -3.04].forEach((x, i) => {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.48 - i * 0.04, 0.045, 7, 20),
@@ -632,24 +761,128 @@ class Viewer3D {
     /* ---- 风轮（轮毂 + 导流罩 + 三叶片，可慢转） ---- */
     this.rotor = new THREE.Group();
     this.rotor.position.set(7.8, 62.5, 0);
-    const hub = new THREE.Mesh(new THREE.SphereGeometry(1.8, 18, 14), steelDark);
+    const hubShellMat = steelDark.clone();
+    const hub = new THREE.Mesh(
+      new THREE.SphereGeometry(1.8, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+      hubShellMat
+    );
+    hub.rotation.z = -Math.PI / 2;
     this.rotor.add(hub);
-    const spinner = new THREE.Mesh(new THREE.ConeGeometry(1.8, 2.6, 18), steel.clone());
-    spinner.rotation.z = -Math.PI / 2; spinner.position.x = 1.6;
-    this.rotor.add(spinner); this.shellMeshes.push(spinner);
+    this.shellMeshes.push(hub);
+    const hubRim = new THREE.Mesh(new THREE.TorusGeometry(1.78, 0.1, 8, 32),
+      new THREE.MeshPhongMaterial({ color: 0xcbd4da, shininess: 42 }));
+    hubRim.rotation.y = Math.PI / 2;
+    this.rotor.add(hubRim);
 
-    const bladeMat = new THREE.MeshPhongMaterial({ color: 0xf7fafc });
+    // 轮毂内部：中心滑环、控制柜、后备电源和叶轮锁定装置
+    const hubSlipRing = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.72, 16),
+      new THREE.MeshPhongMaterial({ color: 0xb88b43, shininess: 65 }));
+    hubSlipRing.rotation.z = Math.PI / 2; hubSlipRing.position.set(-0.1, 0, 0); this.rotor.add(hubSlipRing);
+    [-0.22, 0.02].forEach(x => {
+      const pitchCab = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.62, 0.46),
+        new THREE.MeshPhongMaterial({ color: 0xd4d9dc, shininess: 18 }));
+      pitchCab.position.set(x, 0.72, -0.82); this.rotor.add(pitchCab);
+      const mark = new THREE.Mesh(new THREE.CircleGeometry(0.08, 3),
+        new THREE.MeshBasicMaterial({ color: 0xfbc02d }));
+      mark.position.set(x + 0.18, 0.72, -0.82); mark.rotation.y = Math.PI / 2; this.rotor.add(mark);
+    });
+    [0.12, 0.38, 0.62].forEach((x, i) => {
+      const backup = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.48, 0.38),
+        new THREE.MeshPhongMaterial({ color: i === 2 ? 0xe0a51b : 0x566b7a }));
+      backup.position.set(x, -0.72, -0.72); this.rotor.add(backup);
+    });
+    const hubLock = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.8, 10),
+      new THREE.MeshPhongMaterial({ color: 0xe1b51e }));
+    hubLock.position.set(0.35, 0.35, 1.15); this.rotor.add(hubLock);
+
+    const bladeMat = new THREE.MeshPhongMaterial({ color: 0xf7fafc, shininess: 34, side: THREE.DoubleSide });
     const redMat = new THREE.MeshBasicMaterial({ color: 0xd84343 });
+
+    const makeAirfoilBlade = (length, rootChord, tipChord, rootThickness, tipThickness) => {
+      const stations = [0, 0.04, 0.12, 0.28, 0.5, 0.72, 0.9, 1];
+      const profileN = 13;
+      const ringN = (profileN - 1) * 2;
+      const vertices = [];
+      const indices = [];
+      const ring = (chord, thickness, twist, y) => {
+        const points = [];
+        const naca = u => 5 * thickness * (
+          0.2969 * Math.sqrt(Math.max(0, u)) - 0.126 * u -
+          0.3516 * u * u + 0.2843 * u * u * u - 0.1036 * u * u * u * u
+        );
+        const pushPoint = (u, side) => {
+          const z0 = (u - 0.35) * chord;
+          const x0 = side * naca(u);
+          const cos = Math.cos(twist);
+          const sin = Math.sin(twist);
+          points.push(x0 * cos - z0 * sin, y, x0 * sin + z0 * cos);
+        };
+        for (let i = 0; i < profileN; i++) {
+          const u = 0.5 - 0.5 * Math.cos(Math.PI * i / (profileN - 1));
+          pushPoint(u, 1);
+        }
+        for (let i = profileN - 2; i >= 1; i--) {
+          const u = 0.5 - 0.5 * Math.cos(Math.PI * i / (profileN - 1));
+          pushPoint(u, -1);
+        }
+        return points;
+      };
+
+      stations.forEach(t => {
+        const chord = rootChord + (tipChord - rootChord) * Math.pow(t, 0.82);
+        const thickness = rootThickness + (tipThickness - rootThickness) * Math.pow(t, 0.72);
+        const twist = 0.24 * (1 - t) - 0.09 * t;
+        vertices.push(...ring(chord, thickness, twist, t * length));
+      });
+
+      for (let s = 0; s < stations.length - 1; s++) {
+        for (let i = 0; i < ringN; i++) {
+          const next = (i + 1) % ringN;
+          const a = s * ringN + i;
+          const b = s * ringN + next;
+          const c = (s + 1) * ringN + next;
+          const d = (s + 1) * ringN + i;
+          indices.push(a, b, c, a, c, d);
+        }
+      }
+      // 根部与叶尖封口
+      const rootCenter = vertices.length / 3;
+      vertices.push(0, 0, 0);
+      const tipCenter = vertices.length / 3;
+      vertices.push(0, length, 0);
+      const last = (stations.length - 1) * ringN;
+      for (let i = 0; i < ringN; i++) {
+        indices.push(rootCenter, (i + 1) % ringN, i);
+        indices.push(tipCenter, last + i, last + (i + 1) % ringN);
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      return geometry;
+    };
+
     for (let i = 0; i < 3; i++) {
       const pivot = new THREE.Group();
       const root = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.92, 3, 12), bladeMat);
       root.position.y = 1.5; pivot.add(root);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(1.0, 24, 3.8), bladeMat);
-      blade.position.y = 15; pivot.add(blade);
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 8, 2.2), bladeMat);
-      tip.position.y = 31; pivot.add(tip);
-      [27.6, 30.2, 32.8].forEach(y => {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.9, 2.3), redMat);
+      const pitchBearing = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.1, 8, 24),
+        new THREE.MeshPhongMaterial({ color: 0x758c9d, shininess: 55 }));
+      pitchBearing.rotation.x = Math.PI / 2; pitchBearing.position.y = 0.78; pivot.add(pitchBearing);
+      const pitchMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.52, 12),
+        new THREE.MeshPhongMaterial({ color: 0x2766b0, shininess: 48 }));
+      pitchMotor.position.set(0.44, 0.62, 0.42); pitchMotor.rotation.z = 0.3; pivot.add(pitchMotor);
+      const pitchReducer = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.38, 12),
+        new THREE.MeshPhongMaterial({ color: 0x54718a, shininess: 42 }));
+      pitchReducer.position.set(0.34, 0.88, 0.25); pivot.add(pitchReducer);
+      const encoder = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.18, 0.14),
+        new THREE.MeshPhongMaterial({ color: 0xe1a61a }));
+      encoder.position.set(-0.38, 0.93, 0.28); pivot.add(encoder);
+      const blade = new THREE.Mesh(makeAirfoilBlade(34, 3.4, 0.55, 0.95, 0.12), bladeMat);
+      blade.position.y = 0.4; pivot.add(blade);
+      [[27.6, 1.45, 0.24], [30.2, 1.05, 0.18], [32.8, 0.72, 0.13]].forEach(([y, chord, thick]) => {
+        const band = new THREE.Mesh(makeAirfoilBlade(0.82, chord, chord * 0.96, thick, thick * 0.92), redMat);
         band.position.y = y; pivot.add(band);
       });
       pivot.rotation.x = i * (Math.PI * 2 / 3) + 0.35;
@@ -1584,7 +1817,7 @@ class Viewer3D {
     this._ghost = on;
     for (const m of this.shellMeshes) {
       m.material.transparent = on;
-      m.material.opacity = on ? 0.22 : 1;
+      m.material.opacity = on ? 0.12 : 1;
       m.material.depthWrite = !on;
       m.material.side = on ? THREE.DoubleSide : THREE.FrontSide;
       m.material.needsUpdate = true;
@@ -1603,20 +1836,51 @@ class Viewer3D {
     if (horiz > 0.4) this._sph.theta = Math.atan2(a[2], a[0]);
     const BASE = ['tower_lamp', 'ladder', 'hoist', 'tower_cable', 'base_floor',
       'electric', 'fire', 'sign', 'foundation'];
-    const INTERNAL = ['main_bearing', 'main_shaft', 'gearbox', 'gearbox_lube',
-      'high_speed_brake', 'coupling', 'generator', 'slip_ring', 'hydraulic',
-      'nacelle_cab', 'cooling', 'anemometer', 'yaw_motor', 'yaw_reducer',
+    const INTERNAL = ['blade_root', 'pitch_bearing', 'pitch_drive', 'pitch_control',
+      'hub_slip_ring', 'backup_power', 'hub_lock', 'main_bearing', 'main_shaft',
+      'gearbox', 'low_speed_shaft_seal', 'gearbox_bearing', 'planet_stage',
+      'parallel_gears', 'gearbox_torque_arm', 'high_speed_shaft', 'gearbox_lube',
+      'high_speed_brake', 'coupling', 'generator', 'generator_bearing',
+      'generator_stator', 'generator_rotor', 'generator_terminal_box',
+      'generator_rotor_leads', 'slip_ring', 'hydraulic',
+      'nacelle_cab', 'cooling', 'nacelle_crane', 'anemometer', 'yaw_motor', 'yaw_reducer',
       'yaw_pinion', 'yaw_gear', 'yaw_brake', 'yaw_friction', 'yaw_bearing',
       'yaw_bolts', 'yaw_lube', 'nacelle_bed', 'yaw', 'nacelle', 'platform'];
+    const HUB_PARTS = ['blade_root', 'pitch_bearing', 'pitch_drive', 'pitch_control',
+      'hub_slip_ring', 'backup_power', 'hub_lock', 'hub'];
+    const GEARBOX_PARTS = ['low_speed_shaft_seal', 'gearbox_bearing', 'planet_stage',
+      'parallel_gears', 'gearbox_torque_arm', 'high_speed_shaft', 'gearbox', 'gearbox_lube'];
+    const GENERATOR_PARTS = ['generator_bearing', 'generator_stator', 'generator_rotor',
+      'generator_terminal_box', 'generator_rotor_leads', 'generator', 'slip_ring'];
+    const YAW_PARTS = ['yaw_motor', 'yaw_reducer', 'yaw_pinion', 'yaw_gear', 'yaw_brake',
+      'yaw_friction', 'yaw_bearing', 'yaw_bolts', 'yaw_lube', 'yaw'];
     if (this.modelType === 'turbine' && BASE.includes(partId)) {
       // 塔基/塔底部件：近景观察（约 7m 距离，与部件同高）
       this._sph.r = 9.5;
       this._sph.phi = 1.32;
     } else if (this.modelType === 'turbine' && INTERNAL.includes(partId)) {
-      // 机舱内部件：从侧面观察（正面会被轮毂遮挡）
+      // 机舱内部件：按轮毂、齿轮箱、发电机和偏航区域选择近景距离
       this._sph.theta = Math.PI / 2 + 0.3;
       this._sph.phi = Math.PI / 2.35;
-      this._sph.r = partId === 'platform' ? 24 : 20;
+      if (HUB_PARTS.includes(partId)) {
+        this._sph.theta = 1.35;
+        this._sph.phi = 1.16;
+        this._sph.r = 10.5;
+      } else if (GEARBOX_PARTS.includes(partId)) {
+        this._sph.theta = 2.05;
+        this._sph.phi = 1.16;
+        this._sph.r = 10;
+      } else if (GENERATOR_PARTS.includes(partId)) {
+        this._sph.theta = 2.2;
+        this._sph.phi = 1.18;
+        this._sph.r = 8.5;
+      } else if (YAW_PARTS.includes(partId)) {
+        this._sph.theta = 1.75;
+        this._sph.phi = 1.12;
+        this._sph.r = 11;
+      } else {
+        this._sph.r = partId === 'platform' ? 24 : 20;
+      }
     } else if (this.modelType === 'transformer' && ['hv_room', 'lv_cabinet'].includes(partId)) {
       // 箱变室内部件：近景透视观察
       this._sph.r = 15;
@@ -1659,7 +1923,7 @@ class Viewer3D {
 
   _showHalo(a) {
     if (this._halo) { this.scene.remove(this._halo); this._halo = null; }
-    const R = this.modelType === 'turbine' ? (a[1] < 20 ? 1.0 : 2.4) : 1.3;
+    const R = this.modelType === 'turbine' ? (a[1] < 20 ? 0.55 : 1.25) : 0.7;
     const halo = new THREE.Mesh(
       new THREE.SphereGeometry(R, 20, 16),
       new THREE.MeshBasicMaterial({ color: 0x2979ff, transparent: true, opacity: 0.1, depthWrite: false })
@@ -1690,7 +1954,7 @@ class Viewer3D {
     });
 
     let labelIdx = 0;
-    const ballR = this.modelType === 'turbine' ? 0.55 : 0.42;
+    const ballR = this.modelType === 'turbine' ? 0.3 : 0.24;
     for (const partId in byPart) {
       const anchor = anchors[partId] || [0, 10, 0];
       byPart[partId].forEach((d, i, arr) => {
@@ -1715,8 +1979,8 @@ class Viewer3D {
         const label = this._makeLabel(partName(this._unitType, d.part), lvl.color);
         const li = labelIdx++;
         label.position.set(
-          (li % 2 ? 1 : -1) * (this.modelType === 'turbine' ? 2.3 : 2.1),
-          (this.modelType === 'turbine' ? 2.1 : 0.9) + Math.floor(li / 2) % 4 * (this.modelType === 'turbine' ? 1.6 : 1.25),
+          (li % 2 ? 1 : -1) * (this.modelType === 'turbine' ? 1.45 : 1.2),
+          (this.modelType === 'turbine' ? 1.25 : 0.65) + Math.floor(li / 2) % 4 * (this.modelType === 'turbine' ? 1.05 : 0.8),
           0
         );
         grp.add(label);
@@ -1765,7 +2029,7 @@ class Viewer3D {
       map: tex, transparent: true, depthTest: false, depthWrite: false
     }));
     spr.renderOrder = 1000;
-    const worldH = this.modelType === 'turbine' ? 2.0 : 1.1;
+    const worldH = this.modelType === 'turbine' ? 1.35 : 0.8;
     spr.scale.set(worldH * (w / h), worldH, 1);
     spr.userData.aspect = w / h;
     return spr;
@@ -1847,7 +2111,7 @@ class Viewer3D {
       u.ball.scale.setScalar(s * k);
       u.ring.scale.setScalar((1 + 0.3 * Math.sin(t * 3 + u.phase)) * k);
       u.ring.lookAt(this.camera.position);
-      const hh = this._sph.r * 0.028;
+      const hh = this._sph.r * 0.018;
       u.label.scale.set(hh * u.label.userData.aspect, hh, 1);
     }
 
