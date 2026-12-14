@@ -515,13 +515,11 @@ class Viewer3D {
     const yawBed = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.3, 3.9), yawSteel);
     yawBed.position.set(0, 60.35, 0.2); g.add(yawBed);
 
-    /* ---- 机舱外壳（流线椭球，透视时显示青色三角线框） ---- */
-    const nac = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 20), steel.clone());
-    nac.scale.set(5.85, 2.3, 2.3);
+    /* ---- 机舱外壳（保持原方形机舱轮廓；透视时只看外壳） ---- */
+    const nac = new THREE.Mesh(new THREE.BoxGeometry(10.5, 4.4, 4.4), steel.clone());
     nac.position.set(1, 62.5, 0); g.add(nac); this.shellMeshes.push(nac);
-    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 1.05, 1.25, 24), steelDark.clone());
-    tail.rotation.z = Math.PI / 2;
-    tail.position.set(-4.75, 62.5, 0); g.add(tail); this.shellMeshes.push(tail);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.2, 3.2), steelDark.clone());
+    tail.position.set(-4.6, 62.5, 0); g.add(tail); this.shellMeshes.push(tail);
     const avLight = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8),
       new THREE.MeshBasicMaterial({ color: 0xff1744 }));
     avLight.position.set(-4.8, 65.2, 0); g.add(avLight);
@@ -729,6 +727,7 @@ class Viewer3D {
     fan.position.set(-2.4, 65.4, 0); g.add(fan);
     const fanGrid = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.1, 14), steelDark);
     fanGrid.position.set(-2.4, 65.8, 0); g.add(fanGrid);
+
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 8), innerMat);
     mast.position.set(3.2, 65.6, 0); g.add(mast);
     const vane = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.12),
@@ -1830,45 +1829,10 @@ class Viewer3D {
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const mat of materials) {
       if (!mat) continue;
-      const original = mat.userData.ghostOriginal;
-      if (on && !original) {
-        mat.userData.ghostOriginal = {
-          color: mat.color ? mat.color.getHex() : null,
-          emissive: mat.emissive ? mat.emissive.getHex() : null,
-          opacity: mat.opacity,
-          transparent: mat.transparent,
-          depthWrite: mat.depthWrite,
-          side: mat.side,
-          wireframe: mat.wireframe
-        };
-      }
-
-      if (this.modelType === 'turbine') {
-        if (on) {
-          mat.color?.setHex(0x4ddcff);
-          mat.emissive?.setHex(0x0b536c);
-          mat.transparent = true;
-          mat.opacity = 0.52;
-          mat.depthWrite = false;
-          mat.side = THREE.DoubleSide;
-          mat.wireframe = true;
-        } else if (original) {
-          if (original.color !== null) mat.color?.setHex(original.color);
-          if (original.emissive !== null) mat.emissive?.setHex(original.emissive);
-          mat.transparent = original.transparent;
-          mat.opacity = original.opacity;
-          mat.depthWrite = original.depthWrite;
-          mat.side = original.side;
-          mat.wireframe = original.wireframe;
-          delete mat.userData.ghostOriginal;
-        }
-      } else {
-        mat.transparent = on;
-        mat.opacity = on ? 0.12 : 1;
-        mat.depthWrite = !on;
-        mat.side = on ? THREE.DoubleSide : THREE.FrontSide;
-        if (!on) delete mat.userData.ghostOriginal;
-      }
+      mat.transparent = on;
+      mat.opacity = on ? 0.12 : 1;
+      mat.depthWrite = !on;
+      mat.side = on ? THREE.DoubleSide : THREE.FrontSide;
       mat.needsUpdate = true;
     }
   }
@@ -1969,11 +1933,8 @@ class Viewer3D {
       if (gt) gt.checked = true;
     }
     if (this.modelType === 'turbine') {
-      const section = HUB_PARTS.includes(partId) ? 'hub'
-        : (GEARBOX_PARTS.includes(partId) ? 'gearbox'
-          : (GENERATOR_PARTS.includes(partId) ? 'generator' : null));
       for (const name of Object.keys(this.componentShells || {})) {
-        this.setComponentSection(name, name === section);
+        this.setComponentSection(name, false);
       }
     }
     // 高亮光晕
