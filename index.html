@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>睿源—数字化运维台账管理平台</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=1210d">
+<link rel="stylesheet" href="css/style.css?v=1216i">
 </head>
 <body>
 <div id="app">
@@ -15,6 +15,7 @@
     <nav id="nav">
       <button class="nav-btn active" data-view="dashboard">驾驶舱</button>
       <button class="nav-btn" data-view="ledger">机组台账</button>
+      <a class="nav-btn nav-link" href="oil-analysis/">油样检测</a>
       <button class="nav-btn" data-view="entry">缺陷录入</button>
       <button class="nav-btn" data-view="stats">统计分析</button>
       <button class="nav-btn" data-view="map">设备地图</button>
@@ -63,6 +64,7 @@
               <span id="ldHealth" class="health-badge"></span>
             </div>
             <div class="ledger-actions">
+              <button id="ldOilAnalysis" class="btn oil-entry-btn hidden">箱变油样检测</button>
               <button id="ldDeleteUnit" class="btn danger hidden">删除设备</button>
               <button id="ldAddDefect" class="btn primary">＋ 录入缺陷</button>
               <button id="ldExport" class="btn">导出台账 Excel</button>
@@ -290,7 +292,7 @@
 <script src="js/db.js?v=1210a"></script>
 <script src="js/cloudbase-db.js?v=1210b"></script>
 <script src="js/viewer3d.js?v=1214m"></script>
-<script src="js/app.js?v=1210a"></script>
+<script src="js/app.js?v=1216i"></script>
 <script src="js/device-map.js?v=1207g"></script>
 </body>
 </html>

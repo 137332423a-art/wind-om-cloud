@@ -24,9 +24,11 @@ jobs:
 
       - name: Prepare static site
         run: |
-          mkdir -p _site
+          mkdir -p _site/oil-analysis/imports
           cp index.html demo.html _site/
           cp -R css js vendor _site/
+          cp oil-analysis/index.html oil-analysis/styles.css oil-analysis/app.js oil-analysis/data.js _site/oil-analysis/
+          cp oil-analysis/imports/report-units-2022-2026.js _site/oil-analysis/imports/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>箱变油样检测 · 睿源数字化运维</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css?v=1216i">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">油</span>
+      <div>
+        <div class="brand-name">睿源—数字化运维台账管理平台</div>
+        <div class="brand-sub">箱变油样检测 · 2022—2026 年检测趋势</div>
+      </div>
+    </div>
+    <a id="backToPlatform" class="back-link" href="../index.html">返回平台</a>
+  </header>
+
+  <main class="page">
+    <section class="page-head">
+      <div>
+        <div class="eyebrow">TRANSFORMER OIL ANALYSIS</div>
+        <h1>箱变油样检测</h1>
+        <p class="page-desc">汇总 2022—2026 年检测项目，横轴按每年 12 个月定位取样月份，查看每台箱变趋势与参考指标。</p>
+      </div>
+      <div class="unit-picker">
+        <label for="unitSelect">当前箱变</label>
+        <input id="unitSearch" class="unit-search" type="search"
+          placeholder="输入编号或类型搜索，例如 128、光伏、主变" autocomplete="off">
+        <div class="unit-nav-row">
+          <button id="unitPrevBtn" class="unit-nav-btn" type="button" aria-label="上一台" title="上一台">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15 18l-6-6 6-6"></path>
+            </svg>
+          </button>
+          <select id="unitSelect"></select>
+          <button id="unitNextBtn" class="unit-nav-btn" type="button" aria-label="下一台" title="下一台">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 18l6-6-6-6"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="unit-meta" id="unitMeta"></div>
+      </div>
+    </section>
+
+    <div class="preview-banner" id="previewBanner">
+      <span class="banner-dot"></span>
+      <span id="previewText"></span>
+    </div>
+
+    <section class="summary-grid" id="summaryGrid"></section>
+
+    <section class="panel chart-panel">
+      <div class="panel-head">
+        <div>
+          <h2>近五年检测趋势</h2>
+          <p id="chartSubtitle">红色、绿色虚线表示参考指标上下限；鼠标移到数据点可查看数值。</p>
+        </div>
+        <div class="chart-actions">
+          <button type="button" class="btn" id="showAllBtn">全部项目</button>
+          <select id="itemSelect" aria-label="筛选检测项目">
+            <option value="all">全部检测项目</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="item-chips" id="itemChips" aria-label="检测项目筛选"></div>
+
+      <div class="chart-wrap" id="chartWrap">
+        <div class="chart-tooltip" id="chartTooltip" role="status"></div>
+        <div id="chart" class="chart"></div>
+      </div>
+
+      <div class="chart-note" id="chartNote"></div>
+    </section>
+
+    <div class="content-grid">
+      <section class="panel table-panel">
+        <div class="panel-head compact">
+          <div>
+            <h2>检测数据总表</h2>
+            <p>点击任意项目行，可直接切到该项目的单独曲线。</p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="oil-table" id="oilTable">
+            <thead id="oilTableHead"></thead>
+            <tbody id="oilTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <aside class="panel standards-panel">
+        <div class="panel-head compact">
+          <div>
+            <h2>参考指标</h2>
+            <p>7 个项目按 GB/T 7595、DL/T 722 判定；≤ 为上限，≥ 为下限。</p>
+          </div>
+        </div>
+        <div class="standard-list" id="standardList"></div>
+      </aside>
+    </div>
+  </main>
+
+  <script src="imports/report-units-2022-2026.js?v=1216i"></script>
+  <script src="data.js?v=1216i"></script>
+  <script src="app.js?v=1216i"></script>
+</body>
+</html>

@@ -132,7 +132,7 @@ const App = {
 
   /* ================= 导航 ================= */
   bindNav() {
-    document.querySelectorAll('.nav-btn').forEach(b => {
+    document.querySelectorAll('.nav-btn[data-view]').forEach(b => {
       b.onclick = () => this.showView(b.dataset.view);
     });
     document.getElementById('bellBtn').onclick = () => this.checkReminders(false);
@@ -297,6 +297,9 @@ const App = {
     const badge = document.getElementById('ldHealth');
     badge.textContent = hName;
     badge.style.background = color;
+    const oilBtn = document.getElementById('ldOilAnalysis');
+    oilBtn.classList.toggle('hidden', u.type !== 'transformer');
+    oilBtn.title = u.type === 'transformer' ? `查看 ${u.name} 的油样检测趋势` : '';
     document.getElementById('ldDeleteUnit').classList.toggle('hidden', !this.isAdmin());
 
     // 筛选器
@@ -486,6 +489,10 @@ const App = {
 
   /* ================= 台账页按钮 ================= */
   bindLedgerActions() {
+    document.getElementById('ldOilAnalysis').onclick = () => {
+      const unit = this.units.find(item => item.id === this.currentUnitId);
+      if (unit?.type === 'transformer') window.location.href = oilAnalysisUrlForUnit(unit);
+    };
     document.getElementById('ldDeleteUnit').onclick = () => {
       if (this.currentUnitId) this.confirmDeleteUnit(this.currentUnitId);
     };
@@ -1023,6 +1030,20 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ 
 const unitNameCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 function compareUnitNames(a, b) {
   return unitNameCollator.compare(String(a?.name || ''), String(b?.name || ''));
+}
+
+function oilAnalysisUrlForUnit(unit) {
+  const base = 'oil-analysis/';
+  if (!unit || unit.type !== 'transformer') return base;
+  const name = String(unit.name || '').replace(/\s+/g, '').replace(/＃/g, '#');
+  const match = name.match(/#(\d+)|(\d+)#|(\d+)(?:号|台)/);
+  if (!match) return base;
+  const number = Number(match[1] || match[2] || match[3]);
+  if (!Number.isInteger(number) || number < 1) return base;
+  const padded = String(number).padStart(3, '0');
+  if (/光伏|PV/i.test(name)) return `${base}?unit=pv-${padded}`;
+  if (/主变/.test(name)) return `${base}?unit=main-${padded}`;
+  return `${base}?unit=wind-${padded}`;
 }
 
 async function startCloudApp() {
