@@ -10,10 +10,18 @@
 
   const state = {
     unitId: DATA.units[0]?.id || '',
-    selectedItem: 'all'
+    selectedItem: 'all',
+    analysisMode: 'single',
+    globalItemId: ITEM_BY_ID.hydrogen ? 'hydrogen' : ITEMS[0]?.id || '',
+    globalAssetKind: 'all',
+    globalStartYear: Math.min(...YEARS),
+    globalEndYear: Math.max(...YEARS),
+    globalSearch: ''
   };
 
   const el = {
+    modeButtons: [...document.querySelectorAll('[data-analysis-mode]')],
+    singleOnly: [...document.querySelectorAll('.single-only')],
     unitSearch: document.getElementById('unitSearch'),
     unitSelect: document.getElementById('unitSelect'),
     unitPrevBtn: document.getElementById('unitPrevBtn'),
@@ -32,7 +40,26 @@
     showAllBtn: document.getElementById('showAllBtn'),
     oilTableHead: document.getElementById('oilTableHead'),
     oilTableBody: document.getElementById('oilTableBody'),
-    standardList: document.getElementById('standardList')
+    standardList: document.getElementById('standardList'),
+    globalPanel: document.getElementById('globalPanel'),
+    globalItemSelect: document.getElementById('globalItemSelect'),
+    globalAssetSelect: document.getElementById('globalAssetSelect'),
+    globalStartYear: document.getElementById('globalStartYear'),
+    globalEndYear: document.getElementById('globalEndYear'),
+    globalResetBtn: document.getElementById('globalResetBtn'),
+    globalNotice: document.getElementById('globalNotice'),
+    globalSummary: document.getElementById('globalSummary'),
+    globalTrendSubtitle: document.getElementById('globalTrendSubtitle'),
+    globalChartLegend: document.getElementById('globalChartLegend'),
+    globalChartWrap: document.getElementById('globalChartWrap'),
+    globalChartTooltip: document.getElementById('globalChartTooltip'),
+    globalChart: document.getElementById('globalChart'),
+    globalChartNote: document.getElementById('globalChartNote'),
+    globalStandardCard: document.getElementById('globalStandardCard'),
+    globalDeviceSearch: document.getElementById('globalDeviceSearch'),
+    abnormalSubtitle: document.getElementById('abnormalSubtitle'),
+    abnormalBody: document.getElementById('abnormalBody'),
+    abnormalEmpty: document.getElementById('abnormalEmpty')
   };
 
   function escapeHtml(value) {
@@ -96,7 +123,7 @@
 
   function formatAxisNumber(value, range) {
     const decimals = range > 200 ? 0 : range > 20 ? 1 : 2;
-    return Number(value).toFixed(decimals).replace(/\.?0+$/, '');
+    return String(Number(Number(value).toFixed(decimals)));
   }
 
   function getStandard(item) {
@@ -250,6 +277,719 @@
   function initItemSelect() {
     el.itemSelect.innerHTML = '<option value="all">全部检测项目</option>' +
       ITEMS.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+  }
+
+  function assetKindOf(unit) {
+    return unit?.assetKind || 'wind';
+  }
+
+  function assetKindLabel(kind) {
+    if (kind === 'pv') return '光伏箱变';
+    if (kind === 'main') return '主变压器';
+    return '风机箱变';
+  }
+
+  function initGlobalControls() {
+    const assetDefs = [
+      { key: 'all', label: '全部设备', count: DATA.units.length },
+      { key: 'wind', label: '风机箱变', count: DATA.units.filter(unit => assetKindOf(unit) === 'wind').length },
+      { key: 'pv', label: '光伏箱变', count: DATA.units.filter(unit => assetKindOf(unit) === 'pv').length },
+      { key: 'main', label: '主变压器', count: DATA.units.filter(unit => assetKindOf(unit) === 'main').length }
+    ];
+    el.globalItemSelect.innerHTML = ITEMS.map(item =>
+      `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}（${escapeHtml(item.unit)}）</option>`
+    ).join('');
+    el.globalAssetSelect.innerHTML = assetDefs
+      .filter(asset => asset.key === 'all' || asset.count > 0)
+      .map(asset => `<option value="${asset.key}">${asset.label}（${asset.count} 台）</option>`)
+      .join('');
+    const yearOptions = YEARS.map(year => `<option value="${year}">${year} 年</option>`).join('');
+    el.globalStartYear.innerHTML = yearOptions;
+    el.globalEndYear.innerHTML = yearOptions;
+    syncGlobalControls();
+  }
+
+  function syncGlobalControls() {
+    el.globalItemSelect.value = state.globalItemId;
+    el.globalAssetSelect.value = state.globalAssetKind;
+    el.globalStartYear.value = String(state.globalStartYear);
+    el.globalEndYear.value = String(state.globalEndYear);
+    el.globalDeviceSearch.value = state.globalSearch;
+  }
+
+  function resetGlobalFilters() {
+    state.globalItemId = ITEM_BY_ID.hydrogen ? 'hydrogen' : ITEMS[0]?.id || '';
+    state.globalAssetKind = 'all';
+    state.globalStartYear = Math.min(...YEARS);
+    state.globalEndYear = Math.max(...YEARS);
+    state.globalSearch = '';
+    syncGlobalControls();
+    renderGlobalViews();
+  }
+
+  function setAnalysisMode(mode) {
+    state.analysisMode = mode === 'all' ? 'all' : 'single';
+    el.modeButtons.forEach(button => {
+      const active = button.dataset.analysisMode === state.analysisMode;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+    el.singleOnly.forEach(node => node.classList.toggle('hidden', state.analysisMode === 'all'));
+    el.globalPanel.classList.toggle('hidden', state.analysisMode !== 'all');
+    if (state.analysisMode === 'all') renderGlobalViews();
+    else renderUnitViews();
+  }
+
+  function medianOf(values) {
+    if (!values.length) return null;
+    const sorted = [...values].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2
+      ? sorted[middle]
+      : (sorted[middle - 1] + sorted[middle]) / 2;
+  }
+
+  function violationSeverity(item, value) {
+    const standard = getStandard(item);
+    let ratio = 0;
+    if (standard.maximum !== null && Number(value) > standard.maximum) {
+      ratio = Math.max(ratio, Number(value) / (standard.maximum || 1));
+    }
+    if (standard.minimum !== null && Number(value) < standard.minimum) {
+      ratio = Math.max(ratio, Number(value) <= 0 ? 999999 : standard.minimum / Number(value));
+    }
+    return ratio;
+  }
+
+  function worstRecordForUnit(records, item) {
+    if (!records.length) return null;
+    return [...records].sort((a, b) => {
+      const bySeverity = violationSeverity(item, b.value) - violationSeverity(item, a.value);
+      if (bySeverity) return bySeverity;
+      return getSampleDate(b.sample).localeCompare(getSampleDate(a.sample));
+    })[0];
+  }
+
+  function buildGlobalAnalysis() {
+    const item = ITEM_BY_ID[state.globalItemId] || ITEMS[0];
+    const startYear = Math.min(state.globalStartYear, state.globalEndYear);
+    const endYear = Math.max(state.globalStartYear, state.globalEndYear);
+    const standard = getStandard(item);
+    const configured = Boolean(item.standardKey) && (standard.minimum !== null || standard.maximum !== null);
+    const scopeUnits = DATA.units.filter(unit =>
+      state.globalAssetKind === 'all' || assetKindOf(unit) === state.globalAssetKind
+    );
+    const records = [];
+    const byUnit = new Map();
+
+    for (const unit of scopeUnits) {
+      for (const sample of unit.samples || []) {
+        const year = Number(sample.year);
+        if (year < startYear || year > endYear) continue;
+        const value = getSampleValue(sample, item.id);
+        if (!Number.isFinite(value)) continue;
+        const evaluation = evaluateValue(item, value);
+        const record = {
+          unit,
+          unitId: unit.id,
+          sample,
+          year,
+          value,
+          evaluation,
+          violating: configured && (evaluation.key === 'high' || evaluation.key === 'low'),
+          date: getSampleDate(sample)
+        };
+        records.push(record);
+        if (!byUnit.has(unit.id)) byUnit.set(unit.id, []);
+        byUnit.get(unit.id).push(record);
+      }
+    }
+
+    const testedUnitIds = new Set(records.map(record => record.unitId));
+    const byYear = [];
+    for (let year = startYear; year <= endYear; year++) {
+      const values = records
+        .filter(record => record.year === year)
+        .map(record => record.value)
+        .sort((a, b) => a - b);
+      byYear.push({
+        year,
+        values,
+        stats: values.length ? {
+          count: values.length,
+          average: values.reduce((sum, value) => sum + value, 0) / values.length,
+          median: medianOf(values),
+          maximum: values[values.length - 1],
+          minimum: values[0]
+        } : null
+      });
+    }
+
+    const badUnits = [];
+    if (configured) {
+      for (const [unitId, unitRecords] of byUnit.entries()) {
+        const violations = unitRecords.filter(record => record.violating);
+        if (!violations.length) continue;
+        const worst = worstRecordForUnit(violations, item);
+        const yearPoints = [];
+        for (let year = startYear; year <= endYear; year++) {
+          const recordsInYear = unitRecords.filter(record => record.year === year);
+          const chosen = worstRecordForUnit(recordsInYear, item);
+          if (chosen) {
+            yearPoints.push({
+              year,
+              value: chosen.value,
+              date: chosen.date,
+              evaluation: chosen.evaluation,
+              violating: chosen.violating
+            });
+          }
+        }
+        badUnits.push({
+          unit: unitRecords[0].unit,
+          unitId,
+          violations,
+          violationCount: violations.length,
+          violationYears: [...new Set(violations.map(record => record.year))].sort(),
+          worst,
+          severity: violationSeverity(item, worst.value),
+          yearPoints
+        });
+      }
+      badUnits.sort((a, b) =>
+        (b.severity - a.severity) ||
+        (b.violationCount - a.violationCount) ||
+        (b.worst.year - a.worst.year) ||
+        a.unit.name.localeCompare(b.unit.name, 'zh-CN', { numeric: true })
+      );
+    }
+
+    return {
+      item,
+      standard,
+      configured,
+      startYear,
+      endYear,
+      scopeUnits,
+      records,
+      byUnit,
+      testedUnitCount: testedUnitIds.size,
+      byYear,
+      badUnits
+    };
+  }
+
+  function standardRuleText(item) {
+    const standard = getStandard(item);
+    if (!item.standardKey || (standard.minimum === null && standard.maximum === null)) {
+      return '该项目未配置参考指标，不做合格判定。';
+    }
+    const rules = [];
+    if (standard.maximum !== null) {
+      rules.push(`高于 ${formatNumber(standard.maximum, item.decimals)} ${item.unit} 判为不满足`);
+    }
+    if (standard.minimum !== null) {
+      rules.push(`低于 ${formatNumber(standard.minimum, item.decimals)} ${item.unit} 判为不满足`);
+    }
+    return rules.join('；');
+  }
+
+  function renderGlobalNotice(analysis) {
+    el.globalNotice.className = 'global-notice';
+    if (!analysis.configured) {
+      el.globalNotice.classList.add('warn');
+      el.globalNotice.textContent =
+        `${analysis.item.name}暂未配置参考指标，当前只展示跨设备年度变化，不列出不满足设备。`;
+      return;
+    }
+    if (!analysis.records.length) {
+      el.globalNotice.classList.add('warn');
+      el.globalNotice.textContent = '当前设备范围和年份区间内没有可用检测数据，请调整筛选条件。';
+      return;
+    }
+    if (analysis.badUnits.length) {
+      const violationCount = analysis.badUnits.reduce((sum, entry) => sum + entry.violationCount, 0);
+      el.globalNotice.classList.add('alert');
+      el.globalNotice.textContent =
+        `已检查 ${analysis.testedUnitCount} 台有数据设备，发现 ${analysis.badUnits.length} 台不满足${analysis.item.name}参考指标，共 ${violationCount} 条检测记录越限。`;
+      return;
+    }
+    el.globalNotice.classList.add('ok');
+    el.globalNotice.textContent =
+      `已检查 ${analysis.testedUnitCount} 台有数据设备，${analysis.item.name}在所选年份内全部满足参考指标。`;
+  }
+
+  function renderGlobalSummary(analysis) {
+    const cards = [
+      {
+        label: '设备范围',
+        value: `${analysis.scopeUnits.length} 台`,
+        hint: state.globalAssetKind === 'all' ? '全部设备' : assetKindLabel(state.globalAssetKind)
+      },
+      {
+        label: '有检测数据',
+        value: `${analysis.testedUnitCount} 台`,
+        hint: `${analysis.startYear}—${analysis.endYear} 年`
+      },
+      {
+        label: analysis.configured ? '不满足设备' : '判定状态',
+        value: analysis.configured ? `${analysis.badUnits.length} 台` : '仅趋势',
+        hint: analysis.configured
+          ? (analysis.badUnits.length ? '存在至少一次越限' : '所选设备全部满足')
+          : '未配置参考指标',
+        tone: analysis.configured ? (analysis.badUnits.length ? 'alert' : 'good') : ''
+      },
+      {
+        label: '有效检测记录',
+        value: `${analysis.records.length} 条`,
+        hint: `${analysis.item.name} · 多年度合并`
+      }
+    ];
+    el.globalSummary.innerHTML = cards.map(card => `
+      <div class="summary-item ${card.tone || ''}">
+        <div class="summary-label">${escapeHtml(card.label)}</div>
+        <div class="summary-value">${escapeHtml(card.value)}</div>
+        <div class="summary-hint">${escapeHtml(card.hint)}</div>
+      </div>
+    `).join('');
+  }
+
+  function renderGlobalStandard(analysis) {
+    const { item, standard, configured } = analysis;
+    el.globalStandardCard.innerHTML = `
+      <div class="global-standard-name">
+        <span class="chip-dot" style="background:${item.color}"></span>
+        ${escapeHtml(item.name)}
+      </div>
+      <div class="global-standard-value ${configured ? '' : 'unconfigured'}">
+        ${escapeHtml(configured ? standardText(item) : '未设置参考指标')}
+      </div>
+      <div class="global-standard-rule">${escapeHtml(standardRuleText(item))}</div>
+      <div class="global-standard-coverage">
+        当前范围共 ${analysis.testedUnitCount} 台设备、${analysis.records.length} 条有效记录
+      </div>
+      <div class="global-standard-source">
+        ${escapeHtml(configured ? `依据：${standard.source || '已录入参考指标'}` : '未配置标准的项目仍可查看年度趋势和单台设备曲线。')}
+      </div>
+    `;
+  }
+
+  function globalTrendSeries(item) {
+    return [
+      { key: 'average', name: '平均值', color: '#1769b5' },
+      { key: 'median', name: '中位数', color: '#6d5bd0' },
+      { key: 'maximum', name: '最大值', color: '#d97706' },
+      { key: 'minimum', name: '最小值', color: '#0d9488' }
+    ];
+  }
+
+  function renderGlobalLegend(analysis) {
+    const markup = globalTrendSeries(analysis.item).map(series => `
+      <span class="legend-item" style="color:${series.color}">
+        <span class="legend-line" style="border-color:${series.color}"></span>
+        ${escapeHtml(series.name)}
+      </span>
+    `);
+    if (analysis.configured) {
+      markup.push(`
+        <span class="legend-item" style="color:#d83b3b">
+          <span class="legend-line dashed" style="border-color:#d83b3b"></span>
+          参考指标
+        </span>
+      `);
+    }
+    el.globalChartLegend.innerHTML = markup.join('');
+  }
+
+  function globalChartDimensions() {
+    return {
+      width: Math.max(760, Math.floor(el.globalChartWrap.clientWidth || 760)),
+      height: 330,
+      left: 68,
+      right: 26,
+      top: 26,
+      bottom: 56
+    };
+  }
+
+  function renderGlobalTrendChart(analysis) {
+    const dims = globalChartDimensions();
+    const plotWidth = dims.width - dims.left - dims.right;
+    const plotHeight = dims.height - dims.top - dims.bottom;
+    const defs = globalTrendSeries(analysis.item);
+    const validStats = analysis.byYear.filter(entry => entry.stats);
+    const domainValues = [];
+    for (const entry of validStats) {
+      for (const def of defs) domainValues.push(entry.stats[def.key]);
+    }
+    if (analysis.standard.minimum !== null) domainValues.push(analysis.standard.minimum);
+    if (analysis.standard.maximum !== null) domainValues.push(analysis.standard.maximum);
+
+    if (!domainValues.length) {
+      el.globalChart.style.width = `${dims.width}px`;
+      el.globalChart.style.height = `${dims.height}px`;
+      el.globalChart.innerHTML = `
+        <svg viewBox="0 0 ${dims.width} ${dims.height}" width="${dims.width}" height="${dims.height}" aria-label="全设备指标年度趋势图">
+          <rect x="${dims.left}" y="${dims.top}" width="${plotWidth}" height="${plotHeight}" fill="#ffffff" />
+          <text x="${dims.width / 2}" y="${dims.height / 2}" text-anchor="middle" fill="#7c8f9f" font-size="14">当前筛选范围内暂无检测数据</text>
+        </svg>
+      `;
+      return;
+    }
+
+    let min = Math.min(...domainValues);
+    let max = Math.max(...domainValues);
+    if (min === max) {
+      const offset = Math.abs(min) * 0.2 || 1;
+      min -= offset;
+      max += offset;
+    }
+    const pad = (max - min) * 0.12;
+    let domainMin = min - pad;
+    let domainMax = max + pad;
+    if (domainMin < 0) domainMin = 0;
+    const yForValue = value => dims.top + (domainMax - value) / (domainMax - domainMin) * plotHeight;
+    const yearsCount = analysis.byYear.length;
+    const xForIndex = index => yearsCount === 1
+      ? dims.left + plotWidth / 2
+      : dims.left + index * plotWidth / (yearsCount - 1);
+
+    const ticks = Array.from({ length: 5 }, (_, index) => {
+      const value = domainMin + (domainMax - domainMin) * index / 4;
+      return { value, y: yForValue(value), label: formatAxisNumber(value, domainMax - domainMin) };
+    });
+    const gridMarkup = ticks.map((tick, index) => `
+      <line x1="${dims.left}" y1="${tick.y.toFixed(2)}" x2="${dims.width - dims.right}" y2="${tick.y.toFixed(2)}"
+        stroke="#dde6ed" stroke-width="1" ${index === 0 ? '' : 'stroke-dasharray="3 5"'} />
+      <text x="${dims.left - 11}" y="${(tick.y + 4).toFixed(2)}" text-anchor="end"
+        fill="#6d8294" font-size="11.5">${escapeHtml(tick.label)}</text>
+    `).join('');
+
+    const plotBottom = dims.top + plotHeight;
+    const limitLines = [];
+    const referenceBands = [];
+    if (analysis.standard.maximum !== null) {
+      const y = yForValue(analysis.standard.maximum);
+      limitLines.push({ kind: 'max', y, label: `参考上限 ≤ ${formatNumber(analysis.standard.maximum, analysis.item.decimals)}` });
+      referenceBands.push(`
+        <rect x="${dims.left}" y="${dims.top}" width="${plotWidth}" height="${Math.max(0, y - dims.top).toFixed(2)}" fill="#dc2626" fill-opacity="0.05" />
+        <rect x="${dims.left}" y="${y.toFixed(2)}" width="${plotWidth}" height="${Math.max(0, plotBottom - y).toFixed(2)}" fill="#16a34a" fill-opacity="0.055" />
+      `);
+    }
+    if (analysis.standard.minimum !== null) {
+      const y = yForValue(analysis.standard.minimum);
+      limitLines.push({ kind: 'min', y, label: `参考下限 ≥ ${formatNumber(analysis.standard.minimum, analysis.item.decimals)}` });
+      referenceBands.push(`
+        <rect x="${dims.left}" y="${dims.top}" width="${plotWidth}" height="${Math.max(0, y - dims.top).toFixed(2)}" fill="#16a34a" fill-opacity="0.055" />
+        <rect x="${dims.left}" y="${y.toFixed(2)}" width="${plotWidth}" height="${Math.max(0, plotBottom - y).toFixed(2)}" fill="#dc2626" fill-opacity="0.05" />
+      `);
+    }
+
+    const limitMarkup = limitLines.map(line => {
+      const color = line.kind === 'max' ? '#d83b3b' : '#16834b';
+      return `
+        <line x1="${dims.left}" y1="${line.y.toFixed(2)}" x2="${dims.width - dims.right}" y2="${line.y.toFixed(2)}"
+          stroke="${color}" stroke-width="1.5" stroke-dasharray="7 5" />
+        <g>
+          <rect x="${dims.left + 8}" y="${(line.y - 11).toFixed(2)}" width="112" height="22" rx="5" fill="${color}" />
+          <text x="${dims.left + 64}" y="${(line.y + 4).toFixed(2)}" text-anchor="middle"
+            fill="#ffffff" font-size="10" font-weight="700">${escapeHtml(line.label)}</text>
+        </g>
+      `;
+    }).join('');
+
+    const seriesMarkup = defs.map(def => {
+      const points = analysis.byYear.map((entry, index) => {
+        if (!entry.stats) return null;
+        const value = entry.stats[def.key];
+        if (!Number.isFinite(value)) return null;
+        const evaluation = evaluateValue(analysis.item, value);
+        return {
+          x: xForIndex(index),
+          y: yForValue(value),
+          value,
+          year: entry.year,
+          color: def.color,
+          key: def.key,
+          name: def.name,
+          violating: evaluation.key === 'high' || evaluation.key === 'low'
+        };
+      }).filter(Boolean);
+      if (!points.length) return '';
+      const path = smoothPath(points);
+      return `
+        <g class="global-series" data-series="${def.key}">
+          <path d="${path}" fill="none" stroke="${def.color}" stroke-width="2.8"
+            stroke-linecap="round" stroke-linejoin="round" />
+          ${points.map(point => `
+            <circle cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="${point.violating ? 8 : 6}"
+              fill="${point.violating ? '#dc2626' : def.color}" opacity="${point.violating ? 0.17 : 0.12}" />
+            <circle cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="4"
+              fill="${point.violating ? '#fee2e2' : '#ffffff'}" stroke="${point.violating ? '#dc2626' : def.color}"
+              stroke-width="${point.violating ? 2.8 : 2.2}" />
+            <circle class="global-point-hit" cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="14"
+              fill="transparent" tabindex="0" role="button"
+              data-year="${point.year}" data-stat="${def.key}"
+              aria-label="${escapeHtml(analysis.item.name)} ${point.year}年 ${escapeHtml(def.name)} ${formatNumber(point.value, analysis.item.decimals)} ${escapeHtml(analysis.item.unit)}" />
+          `).join('')}
+        </g>
+      `;
+    }).join('');
+
+    const xLabels = analysis.byYear.map((entry, index) => `
+      <line x1="${xForIndex(index).toFixed(2)}" y1="${plotBottom}" x2="${xForIndex(index).toFixed(2)}" y2="${plotBottom + 6}"
+        stroke="#91a6b7" stroke-width="1" />
+      <text x="${xForIndex(index).toFixed(2)}" y="${dims.height - 18}" text-anchor="middle"
+        fill="#324c63" font-size="12.5" font-weight="800">${entry.year}年</text>
+    `).join('');
+
+    el.globalChart.style.width = `${dims.width}px`;
+    el.globalChart.style.height = `${dims.height}px`;
+    el.globalChart.innerHTML = `
+      <svg viewBox="0 0 ${dims.width} ${dims.height}" width="${dims.width}" height="${dims.height}" aria-label="全设备油品指标年度趋势图">
+        <rect x="${dims.left}" y="${dims.top}" width="${plotWidth}" height="${plotHeight}" fill="#ffffff" />
+        ${referenceBands.join('')}
+        ${gridMarkup}
+        ${xLabels}
+        <line x1="${dims.left}" y1="${dims.top}" x2="${dims.left}" y2="${plotBottom}" stroke="#9eb1c1" stroke-width="1.2" />
+        <line x1="${dims.left}" y1="${plotBottom}" x2="${dims.width - dims.right}" y2="${plotBottom}" stroke="#9eb1c1" stroke-width="1.2" />
+        <text x="15" y="${dims.top + plotHeight / 2}" transform="rotate(-90 15 ${dims.top + plotHeight / 2})"
+          text-anchor="middle" fill="#6a7f91" font-size="11.5">检测值（${escapeHtml(analysis.item.unit)}）</text>
+        ${limitMarkup}
+        ${seriesMarkup}
+      </svg>
+    `;
+    bindGlobalChartEvents(analysis);
+  }
+
+  function positionGlobalTooltip(hit, event) {
+    const wrapRect = el.globalChartWrap.getBoundingClientRect();
+    const hitRect = hit.getBoundingClientRect();
+    const clientX = Number.isFinite(event?.clientX) && event.clientX > 0
+      ? event.clientX
+      : hitRect.left + hitRect.width / 2;
+    const clientY = Number.isFinite(event?.clientY) && event.clientY > 0
+      ? event.clientY
+      : hitRect.top + hitRect.height / 2;
+    const tipWidth = 270;
+    const tipHeight = 184;
+    let left = clientX - wrapRect.left + el.globalChartWrap.scrollLeft + 14;
+    let top = clientY - wrapRect.top + 14;
+    if (left + tipWidth > el.globalChartWrap.scrollLeft + wrapRect.width - 8) {
+      left = clientX - wrapRect.left + el.globalChartWrap.scrollLeft - tipWidth - 14;
+    }
+    if (top + tipHeight > wrapRect.height - 8) top = clientY - wrapRect.top - tipHeight - 12;
+    el.globalChartTooltip.style.left = `${Math.max(8, left)}px`;
+    el.globalChartTooltip.style.top = `${Math.max(8, top)}px`;
+  }
+
+  function bindGlobalChartEvents(analysis) {
+    const hits = el.globalChart.querySelectorAll('.global-point-hit');
+    const hide = () => el.globalChartTooltip.classList.remove('visible');
+    hits.forEach(hit => {
+      const show = event => {
+        const entry = analysis.byYear.find(item => item.year === Number(hit.dataset.year));
+        if (!entry?.stats) return;
+        const stats = entry.stats;
+        const item = analysis.item;
+        const evaluation = evaluateValue(item, stats.maximum);
+        const maxViolates = evaluation.key === 'high' || evaluation.key === 'low';
+        let status = analysis.configured
+          ? (maxViolates ? `年度最大值不满足：${evaluation.label}` : '年度汇总值处于参考范围内')
+          : '该项目未设置参考指标';
+        if (analysis.configured && analysis.standard.minimum !== null) {
+          const minEvaluation = evaluateValue(item, stats.minimum);
+          if (minEvaluation.key === 'low') status = `年度最小值不满足：${minEvaluation.label}`;
+        }
+        el.globalChartTooltip.innerHTML = `
+          <div class="tooltip-title">${entry.year} 年 · ${escapeHtml(item.name)} · ${stats.count} 条记录</div>
+          <div class="tooltip-main">
+            <span class="chip-dot" style="background:${item.color}"></span>
+            ${escapeHtml(item.name)}（${escapeHtml(item.unit)}）
+          </div>
+          <div class="tooltip-value">平均值 ${escapeHtml(formatNumber(stats.average, item.decimals))}</div>
+          <div class="tooltip-status">
+            中位数 ${escapeHtml(formatNumber(stats.median, item.decimals))}<br>
+            最大值 ${escapeHtml(formatNumber(stats.maximum, item.decimals))} · 最小值 ${escapeHtml(formatNumber(stats.minimum, item.decimals))}<br>
+            ${escapeHtml(status)}
+          </div>
+        `;
+        el.globalChartTooltip.classList.add('visible');
+        positionGlobalTooltip(hit, event);
+      };
+      const move = event => positionGlobalTooltip(hit, event);
+      hit.addEventListener('pointerenter', show);
+      hit.addEventListener('pointermove', move);
+      hit.addEventListener('pointerleave', hide);
+      hit.addEventListener('focus', show);
+      hit.addEventListener('blur', hide);
+    });
+  }
+
+  function renderGlobalSparkline(entry, item, standard, startYear, endYear) {
+    if (!entry.yearPoints.length) return '—';
+    const width = 180;
+    const height = 44;
+    const padX = 8;
+    const padY = 6;
+    const plotWidth = width - padX * 2;
+    const plotHeight = height - padY * 2;
+    const domainValues = entry.yearPoints.map(point => point.value);
+    if (standard.minimum !== null) domainValues.push(standard.minimum);
+    if (standard.maximum !== null) domainValues.push(standard.maximum);
+    let min = Math.min(...domainValues);
+    let max = Math.max(...domainValues);
+    if (min === max) {
+      const offset = Math.abs(min) * 0.2 || 1;
+      min -= offset;
+      max += offset;
+    }
+    const pad = (max - min) * 0.1;
+    let domainMin = min - pad;
+    const domainMax = max + pad;
+    if (domainMin < 0) domainMin = 0;
+    const span = Math.max(1, endYear - startYear);
+    const yForValue = value => padY + (domainMax - value) / (domainMax - domainMin) * plotHeight;
+    const points = entry.yearPoints.map(point => ({
+      ...point,
+      x: startYear === endYear
+        ? width / 2
+        : padX + (point.year - startYear) / span * plotWidth,
+      y: yForValue(point.value)
+    }));
+    const path = smoothPath(points);
+    const limitMarkup = [];
+    if (standard.maximum !== null) {
+      const y = yForValue(standard.maximum);
+      limitMarkup.push(`<line x1="${padX}" y1="${y.toFixed(2)}" x2="${width - padX}" y2="${y.toFixed(2)}" stroke="#d83b3b" stroke-width="1" stroke-dasharray="3 3" opacity="0.55" />`);
+    }
+    if (standard.minimum !== null) {
+      const y = yForValue(standard.minimum);
+      limitMarkup.push(`<line x1="${padX}" y1="${y.toFixed(2)}" x2="${width - padX}" y2="${y.toFixed(2)}" stroke="#16834b" stroke-width="1" stroke-dasharray="3 3" opacity="0.55" />`);
+    }
+    return `
+      <svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img"
+        aria-label="${escapeHtml(entry.unit.name)}${escapeHtml(item.name)}趋势小图">
+        ${limitMarkup.join('')}
+        ${points.length > 1 ? `<path d="${path}" fill="none" stroke="${item.color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+        ${points.map(point => `
+          <circle cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="${point.violating ? 3.8 : 3.2}"
+            fill="${point.violating ? '#fee2e2' : '#ffffff'}"
+            stroke="${point.violating ? '#dc2626' : item.color}" stroke-width="${point.violating ? 2.2 : 1.8}">
+            <title>${point.year}年 · ${escapeHtml(formatNumber(point.value, item.decimals))} ${escapeHtml(item.unit)} · ${escapeHtml(point.evaluation.label)}</title>
+          </circle>
+        `).join('')}
+      </svg>
+    `;
+  }
+
+  function renderGlobalAbnormalList(analysis) {
+    const tableWrap = el.abnormalBody.closest('.table-scroll');
+    if (!analysis.configured) {
+      el.abnormalSubtitle.textContent = '该项目未配置参考指标，无法判定不满足设备；年度趋势仍可查看。';
+      el.abnormalBody.innerHTML = '';
+      el.abnormalEmpty.textContent = `${analysis.item.name}暂未设置参考指标，仅提供跨设备趋势分析。`;
+      el.abnormalEmpty.classList.remove('hidden');
+      tableWrap.classList.add('hidden');
+      return;
+    }
+    if (!analysis.records.length) {
+      el.abnormalSubtitle.textContent = '当前筛选范围内没有可用检测数据。';
+      el.abnormalBody.innerHTML = '';
+      el.abnormalEmpty.textContent = '请调整设备范围或年份区间后重新查看。';
+      el.abnormalEmpty.classList.remove('hidden');
+      tableWrap.classList.add('hidden');
+      return;
+    }
+    const query = state.globalSearch.replace(/\s+/g, '').toLowerCase();
+    const list = query
+      ? analysis.badUnits.filter(entry => {
+        const haystack = `${entry.unit.name} ${entry.unit.brand || ''} ${entry.unit.model || ''} ${entry.unit.number || ''}`
+          .replace(/\s+/g, '')
+          .toLowerCase();
+        return haystack.includes(query);
+      })
+      : analysis.badUnits;
+    el.abnormalSubtitle.textContent = analysis.badUnits.length
+      ? `共 ${analysis.badUnits.length} 台不满足，先按越限程度排序。${query ? `当前搜索匹配 ${list.length} 台。` : '点击“查看设备”可切换到单台完整趋势。'}`
+      : '当前所选范围内没有设备触发参考指标。';
+    if (!list.length) {
+      el.abnormalBody.innerHTML = '';
+      el.abnormalEmpty.textContent = analysis.badUnits.length
+        ? '没有匹配当前搜索条件的异常设备。'
+        : `${analysis.item.name}在所选范围内全部满足参考指标。`;
+      el.abnormalEmpty.classList.remove('hidden');
+      tableWrap.classList.add('hidden');
+      return;
+    }
+    el.abnormalEmpty.classList.add('hidden');
+    tableWrap.classList.remove('hidden');
+    el.abnormalBody.innerHTML = list.map(entry => {
+      const unit = entry.unit;
+      const worst = entry.worst;
+      const worstTone = worst.evaluation.key === 'low' ? 'low' : '';
+      const years = entry.violationYears.map(year => `${year}年`).join('、');
+      const sampleNote = worst.sample?.samplingDate
+        ? `取样 ${worst.sample.samplingDate}`
+        : worst.sample?.receivedDate
+          ? `到样 ${worst.sample.receivedDate}`
+          : '';
+      return `
+        <tr>
+          <td>
+            <div class="abnormal-unit-name">${escapeHtml(unit.name)}</div>
+            <div class="abnormal-meta">${escapeHtml([unit.brand, unit.model].filter(Boolean).join(' · ') || '设备档案')}</div>
+          </td>
+          <td><span class="asset-tag">${escapeHtml(assetKindLabel(assetKindOf(unit)))}</span></td>
+          <td>
+            <div class="abnormal-count">${entry.violationCount} 次</div>
+            <div class="abnormal-years">${escapeHtml(years)}</div>
+          </td>
+          <td>
+            <span class="worst-value ${worstTone}">${escapeHtml(formatNumber(worst.value, analysis.item.decimals))} ${escapeHtml(analysis.item.unit)}</span>
+            <div class="abnormal-years">${worst.year}年${sampleNote ? ' · ' + escapeHtml(sampleNote) : ''}</div>
+          </td>
+          <td>${escapeHtml(standardText(analysis.item))}</td>
+          <td class="sparkline-cell">${renderGlobalSparkline(entry, analysis.item, analysis.standard, analysis.startYear, analysis.endYear)}</td>
+          <td><button type="button" class="row-action" data-open-unit="${escapeHtml(entry.unitId)}" data-open-item="${escapeHtml(analysis.item.id)}">查看设备</button></td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderGlobalViews() {
+    syncGlobalControls();
+    const analysis = buildGlobalAnalysis();
+    renderGlobalNotice(analysis);
+    renderGlobalSummary(analysis);
+    renderGlobalStandard(analysis);
+    renderGlobalLegend(analysis);
+    el.globalTrendSubtitle.textContent =
+      `${analysis.startYear}—${analysis.endYear} 年 · ${state.globalAssetKind === 'all' ? '全部设备' : assetKindLabel(state.globalAssetKind)} · ${analysis.item.name}`;
+    renderGlobalTrendChart(analysis);
+    el.globalChartNote.textContent = analysis.configured
+      ? `参照 ${standardText(analysis.item)} 判定。红色圈表示年度汇总值不满足参考指标，年度值由所选范围内全部有效检测记录统计。`
+      : `${analysis.item.name}未配置参考指标，仅展示年度平均值、中位数、最大值和最小值变化。`;
+    renderGlobalAbnormalList(analysis);
+  }
+
+  function openGlobalUnit(unitId, itemId) {
+    const unit = DATA.units.find(entry => entry.id === unitId);
+    const item = ITEM_BY_ID[itemId];
+    if (!unit || !item) return;
+    state.unitId = unitId;
+    state.selectedItem = item.id;
+    state.globalSearch = '';
+    el.unitSearch.value = '';
+    populateUnitSelect('', false);
+    el.unitSelect.value = unitId;
+    el.itemSelect.value = item.id;
+    el.showAllBtn.classList.remove('active');
+    renderUnitMeta();
+    renderSummary();
+    renderChips();
+    setAnalysisMode('single');
+    setTimeout(() => document.querySelector('.chart-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
 
   function renderPreviewBanner() {
@@ -839,6 +1579,10 @@
   }
 
   function bindStaticEvents() {
+    el.modeButtons.forEach(button => {
+      button.addEventListener('click', () => setAnalysisMode(button.dataset.analysisMode));
+    });
+
     el.unitSelect.addEventListener('change', () => {
       state.unitId = el.unitSelect.value;
       updateUnitNavButtons();
@@ -856,6 +1600,36 @@
 
     el.itemSelect.addEventListener('change', () => setSelectedItem(el.itemSelect.value));
     el.showAllBtn.addEventListener('click', () => setSelectedItem('all'));
+
+    el.globalItemSelect.addEventListener('change', () => {
+      state.globalItemId = el.globalItemSelect.value;
+      renderGlobalViews();
+    });
+    el.globalAssetSelect.addEventListener('change', () => {
+      state.globalAssetKind = el.globalAssetSelect.value;
+      renderGlobalViews();
+    });
+    el.globalStartYear.addEventListener('change', () => {
+      state.globalStartYear = Number(el.globalStartYear.value);
+      if (state.globalStartYear > state.globalEndYear) state.globalEndYear = state.globalStartYear;
+      syncGlobalControls();
+      renderGlobalViews();
+    });
+    el.globalEndYear.addEventListener('change', () => {
+      state.globalEndYear = Number(el.globalEndYear.value);
+      if (state.globalEndYear < state.globalStartYear) state.globalStartYear = state.globalEndYear;
+      syncGlobalControls();
+      renderGlobalViews();
+    });
+    el.globalResetBtn.addEventListener('click', resetGlobalFilters);
+    el.globalDeviceSearch.addEventListener('input', () => {
+      state.globalSearch = el.globalDeviceSearch.value;
+      renderGlobalAbnormalList(buildGlobalAnalysis());
+    });
+    el.abnormalBody.addEventListener('click', event => {
+      const button = event.target.closest('[data-open-unit]');
+      if (button) openGlobalUnit(button.dataset.openUnit, button.dataset.openItem);
+    });
 
     el.itemChips.addEventListener('click', event => {
       const button = event.target.closest('[data-item]');
@@ -880,7 +1654,10 @@
     let resizeTimer = null;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(renderChart, 140);
+      resizeTimer = setTimeout(() => {
+        if (state.analysisMode === 'all') renderGlobalTrendChart(buildGlobalAnalysis());
+        else renderChart();
+      }, 140);
     });
   }
 
@@ -900,6 +1677,7 @@
     }
     initUnitSelect();
     initItemSelect();
+    initGlobalControls();
     bindStaticEvents();
     renderPreviewBanner();
     renderUnitMeta();
@@ -907,6 +1685,7 @@
     renderChips();
     renderStandards();
     setSelectedItem('all');
+    setAnalysisMode('single');
   }
 
   init();

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>箱变油样检测 · 睿源数字化运维</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css?v=1216i">
+  <link rel="stylesheet" href="styles.css?v=1217a">
 </head>
 <body>
   <header class="topbar">
@@ -24,9 +24,13 @@
       <div>
         <div class="eyebrow">TRANSFORMER OIL ANALYSIS</div>
         <h1>箱变油样检测</h1>
-        <p class="page-desc">汇总 2022—2026 年检测项目，横轴按每年 12 个月定位取样月份，查看每台箱变趋势与参考指标。</p>
+        <p class="page-desc">汇总 2022—2026 年检测数据，支持单台箱变趋势分析和跨全部设备的单项指标筛查。</p>
+        <div class="mode-switch" id="analysisMode" role="tablist" aria-label="分析模式">
+          <button type="button" class="mode-btn active" data-analysis-mode="single" role="tab" aria-selected="true">单设备趋势</button>
+          <button type="button" class="mode-btn" data-analysis-mode="all" role="tab" aria-selected="false">全设备指标筛查</button>
+        </div>
       </div>
-      <div class="unit-picker">
+      <div class="unit-picker single-only">
         <label for="unitSelect">当前箱变</label>
         <input id="unitSearch" class="unit-search" type="search"
           placeholder="输入编号或类型搜索，例如 128、光伏、主变" autocomplete="off">
@@ -52,9 +56,97 @@
       <span id="previewText"></span>
     </div>
 
-    <section class="summary-grid" id="summaryGrid"></section>
+    <section class="summary-grid single-only" id="summaryGrid"></section>
 
-    <section class="panel chart-panel">
+    <section class="global-panel hidden" id="globalPanel">
+      <section class="panel global-filter-panel">
+        <div class="panel-head">
+          <div>
+            <h2>全设备指标筛查</h2>
+            <p>选择任意油品指标、设备范围和年份区间，查看整体变化并定位不满足参考指标的设备。</p>
+          </div>
+          <button type="button" class="btn" id="globalResetBtn">重置条件</button>
+        </div>
+        <div class="global-filters">
+          <label class="filter-field" for="globalItemSelect">
+            <span>检测项目</span>
+            <select id="globalItemSelect"></select>
+          </label>
+          <label class="filter-field" for="globalAssetSelect">
+            <span>设备范围</span>
+            <select id="globalAssetSelect"></select>
+          </label>
+          <label class="filter-field" for="globalStartYear">
+            <span>起始年份</span>
+            <select id="globalStartYear"></select>
+          </label>
+          <label class="filter-field" for="globalEndYear">
+            <span>结束年份</span>
+            <select id="globalEndYear"></select>
+          </label>
+        </div>
+        <div class="global-notice" id="globalNotice"></div>
+      </section>
+
+      <section class="summary-grid global-summary" id="globalSummary"></section>
+
+      <div class="global-analysis-grid">
+        <section class="panel global-trend-panel">
+          <div class="panel-head">
+            <div>
+              <h2>年度数值变化</h2>
+              <p id="globalTrendSubtitle">按所选设备范围汇总每年的平均值、中位数、最大值和最小值。</p>
+            </div>
+          </div>
+          <div class="chart-legend" id="globalChartLegend"></div>
+          <div class="global-chart-wrap" id="globalChartWrap">
+            <div class="chart-tooltip" id="globalChartTooltip" role="status"></div>
+            <div id="globalChart" class="global-chart"></div>
+          </div>
+          <div class="chart-note" id="globalChartNote"></div>
+        </section>
+
+        <aside class="panel global-standard-panel">
+          <div class="panel-head compact">
+            <div>
+              <h2>判定标准</h2>
+              <p>仅对已配置参考指标的检测项目判断是否满足。</p>
+            </div>
+          </div>
+          <div class="global-standard-card" id="globalStandardCard"></div>
+        </aside>
+      </div>
+
+      <section class="panel abnormal-panel">
+        <div class="panel-head abnormal-head">
+          <div>
+            <h2>不满足参考指标的设备</h2>
+            <p id="abnormalSubtitle">先按越限程度排序，点击“查看设备”可切换到单台完整趋势。</p>
+          </div>
+          <input id="globalDeviceSearch" class="global-search" type="search"
+            placeholder="搜索设备名称或编号" autocomplete="off">
+        </div>
+        <div class="table-scroll">
+          <table class="abnormal-table">
+            <thead>
+              <tr>
+                <th>设备</th>
+                <th>类型</th>
+                <th>不满足次数</th>
+                <th>最严重检测值</th>
+                <th>参考指标</th>
+                <th>趋势变化</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="abnormalBody"></tbody>
+          </table>
+        </div>
+        <div class="abnormal-empty hidden" id="abnormalEmpty"></div>
+      </section>
+    </section>
+
+    <section class="panel chart-panel single-only">
       <div class="panel-head">
         <div>
           <h2>近五年检测趋势</h2>
@@ -78,7 +170,7 @@
       <div class="chart-note" id="chartNote"></div>
     </section>
 
-    <div class="content-grid">
+    <div class="content-grid single-only">
       <section class="panel table-panel">
         <div class="panel-head compact">
           <div>
@@ -106,8 +198,8 @@
     </div>
   </main>
 
-  <script src="imports/report-units-2022-2026.js?v=1216i"></script>
-  <script src="data.js?v=1216i"></script>
-  <script src="app.js?v=1216i"></script>
+  <script src="imports/report-units-2022-2026.js?v=1217a"></script>
+  <script src="data.js?v=1217a"></script>
+  <script src="app.js?v=1217a"></script>
 </body>
 </html>
